@@ -27,7 +27,8 @@ def bnds(g):
 
 # ---------- check the offers before writing anything ----------
 KINDS = {'銀聯活動', '銀行優惠·可用銀聯付款'}
-ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'}
+AWAY = ['內地', '香港', '海外']  # offers used outside Macau: listed in their own section, never on the map
+ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'} | set(AWAY)
 def is_date(v):
     try: return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v)) and bool(datetime.date.fromisoformat(v))
     except ValueError: return False
@@ -46,6 +47,8 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
     if is_date(d.get('開始', '')) and is_date(d.get('結束', '')) and d['開始'] > d['結束']: bad.append(f'{at}: starts after it ends')
     for z in filter(None, d.get('片區', '').split('、')):
         if z not in ZONES: bad.append(f'{at}: unknown 片區 "{z}" (use 、 between several)')
+    zs = set(filter(None, d.get('片區', '').split('、')))
+    if zs & set(AWAY) and zs - set(AWAY): bad.append(f'{at}: 「片區」 mixes Macau and {"/".join(AWAY)}; an offer is either in Macau or outside it')
     for u in [d.get('官方鏈接', '')] + re.split(r'[\s；;、,]+', d.get('其他官方鏈接', '')):
         if u and not u.startswith(('https://', 'http://')): bad.append(f'{at}: link "{u[:40]}" is not a web address')
     key = (d.get('官方鏈接'), d.get('活動名'), d.get('地點／地址'))
@@ -93,6 +96,11 @@ ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀�
 RESORTS = [('上葡京', ['上葡京']), ('新濠影滙', ['新濠影滙', '新濠影匯', '影滙W', 'W酒店']), ('新濠天地', ['新濠天地', '摩珀斯', '頤居', '蘇濠']),
            ('威尼斯人', ['威尼斯人']), ('倫敦人', ['倫敦人']), ('巴黎人', ['巴黎人']), ('葡京人', ['葡京人']), ('美獅美高梅', ['美獅美高梅']),
            ('銀河', ['銀河']), ('百老匯', ['百老匯']), ('金沙度假區', ['金沙度假區'])]
+def away_group(s):  # (group in the 澳門以外 section, icon)
+    if re.search(r'留學|學費|繳費|交稅', s): return '留學·繳費', 'graduation-cap' if re.search(r'留學|學費', s) else 'receipt'
+    if re.search(r'提款|取現|取款|提現|ATM', s): return '外地取錢', 'banknote'
+    if re.search(r'貴賓室|保險', s): return '其他', 'plane'
+    return '境外消費', 'fuel' if '加油' in s else ''
 def kind_of(s):  # (category chip, icon)
     if re.search(r'乘車|公巴|巴士|的士|機票|航空|船票', s): return '出行', 'bus-front'
     if re.search(r'住宿|酒店套票|客房', s): return '出行', 'bed-double'
@@ -156,6 +164,9 @@ for d in D:
         if '綫上' in dist or '網上' in str(d['適用方式']): icon = 'globe'
         resorts = [n for n, keys in RESORTS if any(k in hay for k in keys)] if '路氹城' in dist else []
         branches = [b.strip() for b in re.split(r'[；;]', addr) if b.strip()]
+        away = [z for z in AWAY if z in dist]
+        grp, gicon = away_group(hay) if away else ('', '')
+        if gicon: icon = gicon
         others = [u for u in re.split(r'[\s；;、,]+', str(d.get('其他官方鏈接') or '')) if u.startswith('http')]
         # a missing start date means the offer is already running
         rows.append({
@@ -164,14 +175,14 @@ for d in D:
             's': str(d['開始'])[:10] if d['開始'] else '', 'e': str(d['結束'])[:10] if d['結束'] else '9999-12-31', 'pay': d['適用方式'], 'addr': branches,
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
-            'pk': [spot(b) for b in branches],
+            'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
         })
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
-        'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x']
+        'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel']
 def inner(n):
     s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
     return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()
@@ -180,6 +191,7 @@ open(f'{SITE}/icons.js', 'w', encoding='utf-8').write('/* Lucide icons (ISC) */\
 import collections
 print('map dots', len(SPOTS), collections.Counter(spot_out(x)[2] for x in SPOTS), '| addresses with no map position:', len(NOPLACE))
 if NOPLACE and not os.path.exists(PL_SRC): print('  (no source/places.csv: run tools/geocode.py first)')
+print('outside Macau', sum(1 for r in rows if r['x']), collections.Counter(r['g'] for r in rows if r['x']))
 print('offers', len(rows), collections.Counter(r['k'] for r in rows), collections.Counter(r['cat'] for r in rows))
 cot = [r for r in rows if '路氹城' in r['d']]
 print('cotai', len(cot), collections.Counter(x for r in cot for x in (r['resorts'] or ['（無）'])))

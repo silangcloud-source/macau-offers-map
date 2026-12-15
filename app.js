@@ -33,7 +33,12 @@ const SC = { 门: '門', 银: '銀', 联: '聯', 优: '優', 场: '場', 广: '�
 const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[一-鿿]/g, c => SC[c] || c);
 const terms = () => S.q.trim().split(/\s+/).map(norm).filter(Boolean);
 const matchQ = o => { const t = terms(); return !t.length || t.every(x => o.hay.includes(x)); };
-const inSel = (o, sel = S.sel) => !sel || (sel.type === 'area' ? o.ar.includes(sel.name) : o.d.includes(sel.name));
+// 澳門以外 is a list of its own: its offers never mix into Macau's areas, and Macau's never into it.
+const AWAY = { type: 'away', name: '澳門以外' }, AWAY_G = [['留學·繳費', 'graduation-cap'], ['外地取錢', 'banknote'], ['境外消費', 'plane'], ['其他', 'credit-card']];
+const isAway = sel => !!(sel && sel.type === 'away');
+const MS = () => (isAway(S.sel) ? null : S.sel); // the selection as the map sees it
+const inSel = (o, sel = S.sel) => isAway(sel) ? o.x.length > 0 : !o.x.length && (!sel || (sel.type === 'area' ? o.ar.includes(sel.name) : o.d.includes(sel.name)));
+const where = o => o.x.length === 3 ? '澳門以外' : o.x.map(z => z === '內地' ? '中國內地' : z).join('、');
 const inPlace = o => S.place === null || o.pl.includes(S.place);
 function passF(o, f = S) {
   if (f.src !== 'all' && o.k !== f.src) return false;
@@ -56,13 +61,15 @@ async function boot() {
   for (const f of GEO.districts.features) { DIST[f.properties.name] = f.properties; BY_SLUG[slug(f.properties.en)] = { type: 'district', name: f.properties.name }; }
   for (const a of GEO.areas) { AREA[a.name] = a; a.districts.forEach(d => AREA_OF[d] = a.name); if (a.districts.length > 1) BY_SLUG[slug(a.en)] = { type: 'area', name: a.name }; }
   ALL = DATA.offers.filter(o => (!o.s || o.s <= TODAY) && TODAY <= o.e).map(o => ({
-    ...o, left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
+    ...o, x: o.x || [], g: o.g || '', left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
     ar: [...new Set(o.d.map(d => AREA_OF[d]))], pl: [...new Set((o.pk || []).filter(i => i >= 0))],
     hay: norm([o.n, o.v, o.b, o.orgFull, o.pay, o.cat, ...o.addr, ...o.d, ...o.d.map(d => DIST[d].en), ...o.resorts,
-      o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : '銀行優惠'].join(' ')),
+      o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : '銀行優惠',
+      ...(o.x || []), o.x && o.x.length ? `澳門以外 境外 外地 ${o.g} ${o.x.includes('內地') ? '中國內地 大陸 國內' : ''}` : ''].join(' ')),
   }));
   PL = (DATA.places || []).map(([x, y, p, name], i) => ({ i, ll: [x, y], p, name }));
   ALL.forEach(o => BY_ID[o.id] = o);
+  BY_SLUG.away = AWAY;
   $('#q').placeholder = `搜尋 ${ALL.length} 項優惠：商戶、酒店、片區`;
   S.sel = selFromHash();
   render();
@@ -73,13 +80,14 @@ async function boot() {
 function render() { renderHeader(); renderChips(); renderList(); updateMarkers(); updatePlaces(); }
 
 // A tapped map dot narrows the list to that place, wherever it is; otherwise the list follows the selected area.
-function scopeBase() { return ALL.filter(o => (S.place !== null ? inPlace(o) : inSel(o)) && passF(o) && matchQ(o)); }
+// Searching from the start page looks everywhere, 澳門以外 included.
+function scopeBase() { const all = !S.sel && S.q.trim(); return ALL.filter(o => (S.place !== null ? inPlace(o) : all || inSel(o)) && passF(o) && matchQ(o)); }
 
 function renderHeader() {
   const home = !S.sel;
   $('#h-home').hidden = !home; $('#h-dist').hidden = home;
   if (!home) {
-    const n = S.sel.name, en = S.sel.type === 'area' ? AREA[n].en : DIST[n].en;
+    const n = S.sel.name, en = isAway(S.sel) ? 'Outside Macau' : S.sel.type === 'area' ? AREA[n].en : DIST[n].en;
     const list = ALL.filter(o => inSel(o) && passF(o)), up = list.filter(o => o.k === 'up').length;
     $('#h-dist').innerHTML = `<div><h2 class="${n.length > 5 ? 'long' : ''}">${esc(n)}</h2><p>${esc(en)} · ${list.length} 項優惠${up ? `，其中 ${up} 項銀聯活動` : ''}</p></div>
       <button class="x" type="button" data-act="close" aria-label="返回全澳"><span>${ic('x', 16, 2.6)}</span></button>`;
@@ -103,6 +111,7 @@ function renderChips() {
 
 const dis = () => ic('chevron-right', 16, 2.6, 'dis');
 function placeOf(o) {
+  if (o.x.length) return o.addr[0] || where(o);
   if (o.all) return '全澳';
   if (o.web) return '網上';
   if (o.resorts.length) return o.resorts[0];
@@ -113,9 +122,9 @@ function placeOf(o) {
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
 function offerHTML(o) {
-  const eb = [o.v, o.k === 'bank' ? o.orgFull : ''].filter(Boolean).join(' · ');
+  const eb = [o.x.length ? where(o) : '', o.v, o.k === 'bank' ? o.orgFull : ''].filter(Boolean).join(' · ');
   const when = o.left <= SOON ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>` : `<span class="when">至 ${fmt(o.e)}</span>`;
-  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const approx = o.pl.length && o.pl.every(i => PL[i].p === 's') ? '<small class="approx">地圖上只標到街道，位置約略</small>' : '';
   const also = (o.more || []).filter(u => /^https?:/.test(u));
   return `<details class="offer" data-id="${esc(o.id)}"><summary class="row">
@@ -187,12 +196,20 @@ function renderList() {
 
   if (!items.length) {
     const why = filtersOn() || S.cat !== 'all' || S.place !== null;
-    L.innerHTML = emptyHTML('search-x', why ? '沒有符合條件的優惠' : '這裡暫時沒有優惠', why ? '試試放寬篩選，或看看全澳的優惠。' : '可以看看附近片區，或全澳通用的優惠。',
-      `<button class="sec" type="button" data-act="${why ? 'clear-f' : 'close'}">${why ? '清除篩選' : '看全澳'}</button>`) + (S.sel ? allMacauCard() : '') + footHTML();
+    L.innerHTML = emptyHTML('search-x', why ? '沒有符合條件的優惠' : '這裡暫時沒有優惠', why ? '試試放寬篩選，或看看全澳的優惠。' : isAway(S.sel) ? '下次每週更新時會再查看官方頁面。' : '可以看看附近片區，或全澳通用的優惠。',
+      `<button class="sec" type="button" data-act="${why ? 'clear-f' : 'close'}">${why ? '清除篩選' : '看全澳'}</button>`) + (S.sel && !isAway(S.sel) ? allMacauCard() : !S.sel ? awayCard() : '') + footHTML();
+    L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+    return;
+  }
+  if (isAway(S.sel)) {
+    h += `<p class="lh">在內地、香港或海外使用 · 不在地圖上標示</p><div class="card">`;
+    for (const [g, icon] of AWAY_G) { const l = items.filter(o => (o.g || '其他') === g); if (l.length) h += group('x' + AWAY_G.findIndex(a => a[0] === g), icon, g, l, true); }
+    L.innerHTML = h + `</div>` + footHTML();
     L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
     return;
   }
   const soon = items.filter(o => o.left <= SOON), up = items.filter(o => o.k === 'up'), bank = items.filter(o => o.k === 'bank');
+  if (!S.sel && S.place === null) h += awayCard();
   h += `<div class="card">`;
   if (soon.length) h += group('soon', 'clock', '即將結束', soon, true, true);
   if (up.length) h += group('up', 'sparkles', '銀聯活動', up, true);
@@ -201,6 +218,12 @@ function renderList() {
   if (S.sel && S.place === null) h += allMacauCard();
   L.innerHTML = h + footHTML();
   L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+}
+function awayCard() { // the way into 澳門以外, at the top of the start page
+  const g = ALL.filter(o => o.x.length && passF(o) && passCat(o));
+  if (!g.length) return '';
+  const kinds = AWAY_G.map(a => a[0]).filter(k => g.some(o => (o.g || '其他') === k && k !== '其他'));
+  return `<div class="card away"><button class="row sug" type="button" data-sel="away:澳門以外"><span class="tile">${ic('plane', 18, 2)}</span><span class="rt"><span class="tt">澳門以外 <small>${g.length} 項</small></span><span class="mt"><span>${kinds.map(k => k.replace('·', '')).join('、')}</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button></div>`;
 }
 function allMacauCard() {
   const g = ALL.filter(o => (o.all || o.web) && !inSel(o) && passF(o) && passCat(o)).sort(byEnd);
@@ -301,10 +324,10 @@ addEventListener('resize', () => setDetent(detent, false));
 
 /* ---------- navigation: #cotai style hashes so the phone's back gesture works ---------- */
 function selFromHash() { const h = decodeURIComponent(location.hash.slice(1)); return BY_SLUG[h] || null; }
-function hashOf(sel) { return sel ? '#' + slug(sel.type === 'area' ? AREA[sel.name].en : DIST[sel.name].en) : ''; }
+function hashOf(sel) { return !sel ? '' : isAway(sel) ? '#away' : '#' + slug(sel.type === 'area' ? AREA[sel.name].en : DIST[sel.name].en); }
 function navigate(sel, opt = {}) {
   if (sel.type === 'area' && AREA[sel.name].districts.length === 1) sel = { type: 'district', name: AREA[sel.name].districts[0] };
-  const deeper = !S.sel || (S.sel.type === 'area' && sel.type === 'district');
+  const deeper = !S.sel || (S.sel.type === 'area' && sel.type === 'district');  // 澳門以外 sits one level below the start page
   const depth = (history.state && history.state.d) || 0;
   try {
     if (deeper) history.pushState({ d: depth + 1 }, '', hashOf(sel));
@@ -487,7 +510,7 @@ function ownLayers() {
 }
 function syncSelLayer() {
   if (!map || !map.getLayer('d-sel')) return;
-  const f = S.sel && S.sel.type === 'district' ? ['==', ['get', 'name'], S.sel.name] : ['==', ['get', 'name'], ''];
+  const f = MS() && MS().type === 'district' ? ['==', ['get', 'name'], MS().name] : ['==', ['get', 'name'], ''];
   map.setFilter('d-sel', f); map.setFilter('d-sel-fill', f);
 }
 function fly(center) {
@@ -498,8 +521,8 @@ function fly(center) {
   // a padding option would stay on the map and add to later fitBounds padding, so centre with an offset instead
   if (center) { map.easeTo({ ...o, center, zoom: 15, offset: [0, (p.top - p.bottom) / 2] }); return; }
   o.padding = p; o.linear = true;
-  let b = !S.sel ? GEO.macau : S.sel.type === 'area' ? AREA[S.sel.name].bounds : GEO.dBounds[S.sel.name];
-  if (S.sel && S.sel.name === '路氹城') { // the resort strip, not the whole reclaimed land
+  let b = !MS() ? GEO.macau : MS().type === 'area' ? AREA[MS().name].bounds : GEO.dBounds[MS().name];
+  if (MS() && MS().name === '路氹城') { // the resort strip, not the whole reclaimed land
     const ll = Object.values(GEO.resorts), xs = ll.map(p => p[0]), ys = ll.map(p => p[1]);
     b = [[Math.min(...xs) - 0.002, Math.min(...ys) - 0.0015], [Math.max(...xs) + 0.002, Math.max(...ys) + 0.0015]];
   }
@@ -530,22 +553,23 @@ function buildMarkers() {
 let shown = [], shownMode = '';
 function markerMode() {
   const z = map.getZoom();
-  return [z < ZD && !S.sel, z >= DOTZ || !!(S.sel && S.sel.type === 'district')].join();
+  return [z < ZD && !MS(), z >= DOTZ || !!(MS() && MS().type === 'district')].join();
 }
 function updateMarkers() {
   if (!map || !MK.area.length) return;
   const base = ALL.filter(o => passF(o) && passCat(o));
   shownMode = markerMode();
   const [far, dots] = shownMode.split(',').map(v => v === 'true');
+  $('#legend').hidden = !dots || !PL.length;
   const show = shown = [];
   for (const m of MK.area) {
     const n = base.filter(o => o.ar.includes(m.name)).length;
-    const on = far && (n > 0 || (S.sel && S.sel.name === m.name));
-    vis(m, on, n, S.sel && S.sel.type === 'area' && S.sel.name === m.name); if (on) show.push(m);
+    const on = far && (n > 0 || (MS() && MS().name === m.name));
+    vis(m, on, n, MS() && MS().type === 'area' && MS().name === m.name); if (on) show.push(m);
   }
   for (const m of MK.dist) {
     const n = base.filter(o => o.d.includes(m.full)).length;
-    const sel = !!(S.sel && S.sel.name === m.full);
+    const sel = !!(MS() && MS().name === m.full);
     const on = !far && !(dots && sel) && (n > 0 || sel); // the selected district's own badge would sit on its dots
     vis(m, on, n, sel); if (on) show.push(m);
   }
@@ -564,7 +588,7 @@ function vis(m, on, n, pressed) {
 const CANDS = { mk: ['', 'l'] };
 function collide(items) {
   const kept = [];
-  const ui = ['#brand', '#locate', '#attr'].map(s => $(s).getBoundingClientRect()).filter(r => r.width);
+  const ui = ['#brand', '#locate', '#attr', '#legend'].map(s => $(s).getBoundingClientRect()).filter(r => r.width);
   const sheetTop = sheet.getBoundingClientRect().top;
   const hit = r => kept.some(k => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top) || ui.some(k => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 4 && r.bottom > k.top - 4) || r.bottom > sheetTop - 2;
   items.sort((a, b) => (b.btn.getAttribute('aria-pressed') === 'true') - (a.btn.getAttribute('aria-pressed') === 'true') || b.n - a.n);
@@ -610,20 +634,24 @@ function placeLayers() {
     'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['case', big, 1.2, 0.85], 'text-justify': 'auto',
     'symbol-sort-key': ['-', 0, ['get', 'n']], 'text-padding': 3 }, paint: {
     'text-color': '#1C1C1E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6 } });
-  map.addLayer({ id: 'pl-name', ...name(14.6, ['all', ['!', on], ['!', tapped]], 12) });
+  // Names: venues and places with several offers as soon as their dots show; single shops at street level.
+  const named = ['any', big, ['==', ['get', 'p'], 'v']], plain = ['all', ['!', on], ['!', tapped]];
+  map.addLayer({ id: 'pl-name-lo', ...name(11, ['all', named, plain, ['==', ['get', 'lo'], 1]], 11.5), maxzoom: DOTZ });
+  map.addLayer({ id: 'pl-name-mid', ...name(DOTZ, ['all', named, plain], 11.5), maxzoom: 14.6 });
+  map.addLayer({ id: 'pl-name', ...name(14.6, plain, 12) });
   map.addLayer({ id: 'pl-on', ...name(0, ['any', on, tapped], 13) }); // the opened offer's places are named at any zoom
   updatePlaces();
 }
 function updatePlaces() {
   if (!map || !map.getSource('pl')) return;
   const n = {}, inn = {}, hl = new Set(hlNow);
-  const here = i => !S.sel || (S.sel.type === 'area' ? AREA_OF[PL[i].d] === S.sel.name : PL[i].d === S.sel.name);
+  const here = i => !MS() || (MS().type === 'area' ? AREA_OF[PL[i].d] === MS().name : PL[i].d === MS().name);
   for (const o of ALL) if (passF(o) && passCat(o) && matchQ(o)) for (const i of o.pl) { n[i] = (n[i] || 0) + 1; if (inSel(o) && here(i)) inn[i] = 1; }
   for (const i of [...hl, S.place]) if (i !== null && !n[i]) n[i] = 0;
   map.getSource('pl').setData({ type: 'FeatureCollection', features: Object.keys(n).map(k => {
     const p = PL[k], i = p.i;
     return { type: 'Feature', geometry: { type: 'Point', coordinates: p.ll }, properties: {
-      i, n: n[k], p: p.p, name: p.name, in: inn[k] ? 1 : 0, lo: S.sel && S.sel.type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
+      i, n: n[k], p: p.p, name: p.name, in: inn[k] ? 1 : 0, lo: MS() && MS().type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
   }) });
 }
 function placeDistricts() { PL.forEach(p => p.d = districtAt(p.ll[0], p.ll[1])); }
@@ -654,7 +682,7 @@ function showOffer(o) { // an opened offer lights up and names its dots, and the
   if (!map || !map.getSource('pl')) return;
   updatePlaces();
   if (!hlNow.length || detent === 'full') return;
-  const far = map.getZoom() < DOTZ && !(S.sel && S.sel.type === 'district');
+  const far = map.getZoom() < DOTZ && !(MS() && MS().type === 'district');
   if (far) { // zoomed out: frame all of the offer's places
     const xs = hlNow.map(i => PL[i].ll[0]), ys = hlNow.map(i => PL[i].ll[1]);
     autoUntil = performance.now() + (REDUCED ? 100 : 1000);
@@ -773,7 +801,7 @@ function openAbout() {
   openDlg(`<header><h2 id="dt">關於本網站</h2>${xBtn}</header>
 <p>澳門著數地圖由個人獨立整理，把公開網頁上、條款寫明可用銀聯付款的澳門優惠，按片區放在地圖上，方便查看。本網站不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
 <h3>內容</h3>
-<p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。地圖上的圓點按地址自動對到 OpenStreetMap 的門牌和建築，可能有偏差；空心圓點只知道街道。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
+<p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。地圖上的圓點按地址自動對到 OpenStreetMap 的門牌和建築，可能有偏差；空心圓點只知道街道。「澳門以外」收錄在內地、香港或海外使用的優惠，只限條款寫明澳門發行的銀聯卡可用的項目，不在地圖上標示。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
 <h3>私隱</h3>
 <p>不設帳戶、不放廣告、不收集個人資料。「我附近」只在你的手機上用位置判斷所在片區，不會傳送出去。地圖資料隨網站一併提供，看地圖時不會連到其他地圖服務；只有地圖程式庫從公共程式庫網站載入。</p>
 <h3>商標</h3>

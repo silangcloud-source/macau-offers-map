@@ -133,6 +133,7 @@ def main():
 
     todo = {}  # address -> the districts its offers list
     for d in D:
+        if re.search(r'內地|香港|海外', d['片區']): continue  # outside Macau: not on the map
         zones = [z for z in re.split(r'[、,，]', d['片區']) if z in DIST]
         for a in re.split(r'[；;]', d['地點／地址'] or ''):
             a = a.strip()

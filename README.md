@@ -5,10 +5,11 @@
 - 非任何銀行、卡組織或商戶的官方網站，與它們沒有關聯。優惠簡介為自行改寫的要點，一切以官方條款為準。
 - 不設帳戶、不放廣告、不收集個人資料。「我附近」只在手機上判斷所在片區，不會傳送出去。
 - 已結束的優惠按手機日期自動隱藏；資料每週更新。
+- 「澳門以外」另列在內地、香港或海外使用的優惠（例如外地提款、境外消費、繳費），只收條款寫明澳門發行的銀聯卡可用的項目，不在地圖上標示。
 
 ## 資料怎樣生成
 
-- `source/offers.csv`：每行一項優惠（UTF-8，可用 Excel 開啟）；`source/updated.txt`：資料日期。
+- `source/offers.csv`：每行一項優惠（UTF-8，可用 Excel 開啟）；「片區」寫 `內地`、`香港` 或 `海外` 的行歸入「澳門以外」；`source/updated.txt`：資料日期。
 - `source/places.csv`：每個地址在地圖上的位置和精度（門牌／場所／街道／未定位），由 `python tools/geocode.py <OpenStreetMap 澳門資料>` 按 OpenStreetMap 的門牌、建築和街道名稱配對生成；已有的行不會被覆蓋，可以手動修正。
 - `python tools/build_site_data.py`：先檢查每一行，有問題就停下、不寫入；沒問題才生成 `data/` 和 `icons.js`。
 - `python tools/diff_offers.py`：列出和 `main` 相比的新增、更改和移除，用作每週更新的合併請求說明。

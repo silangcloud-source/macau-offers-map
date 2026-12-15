@@ -27,6 +27,16 @@ i[data-ic]{display:contents}
 #attr{position:fixed;left:12px;bottom:calc(var(--sh) + 8px);z-index:4;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.78);font-size:11px;line-height:1.35;color:var(--glyph);text-decoration:none}
 body[data-detent=full] #attr{opacity:0;pointer-events:none}
 #attr{transition:opacity .2s}
+#legend{position:fixed;left:12px;bottom:calc(var(--sh) + 32px);z-index:4;padding:6px 10px 7px;border-radius:12px;color:var(--ink);transition:opacity .2s;max-width:calc(100% - 24px)}
+#legend[hidden]{display:none}
+body[data-detent=full] #legend{opacity:0;pointer-events:none}
+#legend p{margin:0;display:flex;flex-wrap:wrap;gap:3px 10px;font-size:12px;line-height:18px}
+#legend p span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#legend small{display:block;margin-top:2px;font-size:11px;line-height:15px;color:var(--sub)}
+#legend i{flex:none;display:inline-grid;place-items:center;border-radius:50%;box-sizing:border-box;font-style:normal}
+.lg-dot{width:11px;height:11px;background:var(--tint);border:1.5px solid #fff;box-shadow:0 0 0 .5px rgba(0,0,0,.15)}
+.lg-num{width:18px;height:18px;background:var(--tint);border:1.5px solid #fff;box-shadow:0 0 0 .5px rgba(0,0,0,.15);font-size:10px;font-weight:600;color:#1C1C1E}
+.lg-ring{width:11px;height:11px;background:#fff;border:2px solid var(--tint)}
 #offline{position:fixed;left:50%;top:calc(70px + var(--st));transform:translateX(-50%);z-index:5;max-width:calc(100% - 24px);border-radius:14px;padding:6px 6px 6px 12px;display:flex;align-items:center;gap:8px;font-size:15px;white-space:nowrap}
 #offline button,#toast button{min-height:36px;padding:0 10px;font-size:15px;font-weight:600;color:var(--tint-t)}
 
@@ -144,6 +154,9 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 /* list extras */
 .more{display:block;width:100%;min-height:48px;font-size:15px;font-weight:600;color:var(--tint-t);background:linear-gradient(var(--sep),var(--sep)) no-repeat 62px 0/100% .5px}
 .sug{width:100%;text-align:left}
+
+.away .tile{background:#FFF1DC;color:var(--tint-t)}
+.away .tt small{font-size:13px;font-weight:500;color:var(--sub);margin-left:4px}
 .sug+.sug{background:linear-gradient(var(--sep),var(--sep)) no-repeat 62px 0/100% .5px}
 .dis0{color:#AEAEB2;margin:0 2px}
 #toast>.ic,#offline>.ic{color:var(--glyph)}
