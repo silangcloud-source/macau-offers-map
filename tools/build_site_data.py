@@ -1,8 +1,9 @@
 """Build the site's data from source/offers.csv (one row per offer) and the map shapes in tools/geo.
 Usage, from the repository folder: python tools/build_site_data.py [offers.csv] [site folder]
 Checks every row first and stops, changing nothing, if any row has a problem.
-Writes data/offers.json, data/geo.json and icons.js. Offers outside their dates are kept; the page hides them by the phone's date."""
-import csv, datetime, json, re, sys, os
+Writes data/offers.json, data/geo.json and icons.js. Offers outside their dates are kept; the page hides them by the phone's date.
+Map positions come from source/places.csv (made by tools/geocode.py); an address missing there is listed but has no map dot."""
+import csv, datetime, json, math, re, sys, os
 from shapely.geometry import shape, mapping, box, LineString, Polygon
 from shapely.ops import unary_union, polylabel
 
@@ -79,6 +80,7 @@ geo = {
         unary_union([G[k].boundary.intersection(unary_union([G[j] for j in G if j != k]).buffer(0.00002)) for k in G]).simplify(0.00003))}]},
     'land': mapping(macau.simplify(0.00005)),
     'macau': bnds(macau),
+    'mask': {'type': 'FeatureCollection', 'features': []},  # empty: only for pages still running the version that shaded outside Macau
     'lit': mapping(lit),
     'resorts': {k: [r5(v[0]), r5(v[1])] for k, v in PLACES.items() if k in
                 ['上葡京', '新濠影滙', '新濠天地', '威尼斯人', '倫敦人', '巴黎人', '美獅美高梅', '銀河', '葡京人']},
@@ -100,6 +102,42 @@ def kind_of(s):  # (category chip, icon)
     if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|[Bb]ar|BAR|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋', s): return '美食', 'utensils'
     if re.search(r'商品|零售|購物|藥房|電器|超市|百貨|服飾|產品|商店|店|Sports|運動|數碼|攝影器材|時装|時裝|玉器|電腦|礦物|鞋|眼鏡|化妝|玩具|BABY|Baby|行$', s): return '購物', 'shopping-bag'
     return '其他', 'credit-card'
+
+# ---------- map places: one dot per building or venue (addresses within 25 m share it) ----------
+PL_SRC = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'places.csv')
+PL = {}
+if os.path.exists(PL_SRC):
+    for r in csv.DictReader(open(PL_SRC, encoding='utf-8-sig')):
+        if r['緯度'] and r['經度']: PL[r['地址']] = (float(r['經度']), float(r['緯度']), {'門牌': 'b', '場所': 'v', '街道': 's'}[r['精度']], re.sub(r'（.*?）$', '', r['依據']))
+def metres(a, b): return math.hypot((a[0] - b[0]) * 103200, (a[1] - b[1]) * 110540)
+def merchant_of(a):
+    m = re.match(r'^(.{1,40}?)[：:]', a); n = m.group(1) if m else ''
+    return re.sub(r'\s*[（(][^）)]{1,16}[）)]\s*$', '', n).strip()
+def venue_name(n):
+    m = re.sub(r'^澳門', '', n); m = re.sub(r'\s*[（(][^）)]*[）)]$', '', m); m = re.sub(r'(綜合度假村|娛樂場|酒店|購物廊)$', '', m)
+    return m if len(m) >= 2 else n
+SPOTS, NOPLACE = [], set()
+def spot(a):
+    if a not in PL:
+        if not re.match(r'^(網上|線上|綫上|全澳)', a): NOPLACE.add(a)
+        return -1
+    x, y, p, why = PL[a]
+    for i, s_ in enumerate(SPOTS):  # one dot per building; one per venue (a resort's names within 300 m)
+        same_venue = p == 'v' and any(q == 'v' and venue_name(w) == venue_name(why) for _, q, w in s_['m'])
+        if metres(s_['ll'], (x, y)) < (300 if same_venue else 25):
+            s_['m'].append((a, p, why)); return i
+    SPOTS.append({'ll': (x, y), 'm': [(a, p, why)]}); return len(SPOTS) - 1
+def spot_out(s_):
+    m = s_['m']; ps = {p for _, p, _ in m}
+    p = 'v' if 'v' in ps else 'b' if 'b' in ps else 's'
+    shops = list(dict.fromkeys(merchant_of(a) for a, _, _ in m if merchant_of(a)))
+    if p == 'v': name = venue_name(next(w for _, q, w in m if q == 'v'))
+    elif len(shops) == 1: name = shops[0]
+    else:
+        bld = next((w for _, q, w in m if q == 'b' and not re.search(r'\d號$', w)), '')
+        name = bld or (shops[0] + ' 等' if shops else '')
+    name = re.sub(r'\s*[（(][^）)]*[）)]$', '', name)  # 美景花園 (第一座 美麗閣) -> 美景花園
+    return [round(s_['ll'][0], 6), round(s_['ll'][1], 6), p, name]
 
 rows = []
 for d in D:
@@ -126,8 +164,9 @@ for d in D:
             's': str(d['開始'])[:10] if d['開始'] else '', 'e': str(d['結束'])[:10] if d['結束'] else '9999-12-31', 'pay': d['適用方式'], 'addr': branches,
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
+            'pk': [spot(b) for b in branches],
         })
-json.dump({'updated': updated, 'offers': rows}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
@@ -139,6 +178,8 @@ def inner(n):
 open(f'{SITE}/icons.js', 'w', encoding='utf-8').write('/* Lucide icons (ISC) */\nwindow.ICONS=' + json.dumps({n: inner(n) for n in NEED}, ensure_ascii=False) + ';\n')
 
 import collections
+print('map dots', len(SPOTS), collections.Counter(spot_out(x)[2] for x in SPOTS), '| addresses with no map position:', len(NOPLACE))
+if NOPLACE and not os.path.exists(PL_SRC): print('  (no source/places.csv: run tools/geocode.py first)')
 print('offers', len(rows), collections.Counter(r['k'] for r in rows), collections.Counter(r['cat'] for r in rows))
 cot = [r for r in rows if '路氹城' in r['d']]
 print('cotai', len(cot), collections.Counter(x for r in cot for x in (r['resorts'] or ['（無）'])))
