@@ -1,0 +1,13 @@
+# 澳門著數地圖
+
+個人獨立整理的手機網頁：按澳門片區，在地圖上查看正在進行、條款寫明可用銀聯付款的優惠，並連結到官方條款頁。
+
+- 非任何銀行、卡組織或商戶的官方網站，與它們沒有關聯。優惠簡介為自行改寫的要點，一切以官方條款為準。
+- 不設帳戶、不放廣告、不收集個人資料。「我附近」只在手機上判斷所在片區，不會傳送出去。
+- 已結束的優惠按手機日期自動隱藏；資料每週更新（`data/offers.json`）。
+
+## 使用的開源資源
+
+- 地圖資料 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 貢獻者（ODbL）、© [OpenMapTiles](https://openmaptiles.org/)；圖塊取自 [OpenFreeMap](https://openfreemap.org/)，已打包在 `map/`
+- 地圖引擎 [MapLibre GL JS](https://maplibre.org/)（BSD-3-Clause）
+- 圖示 [Lucide](https://lucide.dev/)（ISC）

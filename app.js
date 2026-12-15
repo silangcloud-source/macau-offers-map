@@ -1,0 +1,687 @@
+/* 澳門著數地圖 — prototype. MapLibre GL JS (BSD-3), OpenFreeMap tiles (OpenMapTiles, OSM data ODbL), Lucide icons (ISC). */
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const Q = new URLSearchParams(location.search);
+const ICONS = window.ICONS || {};
+const ic = (n, s = 16, w = 2, cls = '') => `<svg class="ic${cls ? ' ' + cls : ''}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hydrate = (root = document) => root.querySelectorAll('i[data-ic]').forEach(i => { i.outerHTML = ic(i.dataset.ic, +(i.dataset.s || 16), +(i.dataset.w || 2)); });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+hydrate();
+
+/* ---------- dates: everything is judged by the phone's own date ---------- */
+const pad = n => String(n).padStart(2, '0');
+const NOW = new Date();
+const TODAY = /^\d{4}-\d{2}-\d{2}$/.test(Q.get('today') || '') ? Q.get('today') : `${NOW.getFullYear()}-${pad(NOW.getMonth() + 1)}-${pad(NOW.getDate())}`;
+const YEAR = +TODAY.slice(0, 4);
+const dayN = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+const fmt = iso => (+iso.slice(0, 4) !== YEAR ? `${+iso.slice(0, 4)}年` : '') + `${+iso.slice(5, 7)}月${+iso.slice(8, 10)}日`;
+const SOON = 7;
+const soonText = n => n <= 0 ? '今日結束' : n === 1 ? '明日結束' : `${n} 日後結束`;
+
+/* ---------- state ---------- */
+const CATS = [['美食', 'utensils'], ['購物', 'shopping-bag'], ['娛樂', 'ticket'], ['出行', 'bus-front']];
+const S = { sel: null, resort: null, q: '', cat: 'all', src: 'all', orgs: new Set(), pay: 'all' };
+let DATA, GEO, ALL = [], DIST = {}, AREA = {}, AREA_OF = {}, BY_SLUG = {};
+let map = null, lite = false, detent = 'half';
+const GROUPS = {};
+
+const SC = { 门: '門', 银: '銀', 联: '聯', 优: '優', 场: '場', 广: '廣', 东: '東', 汤: '湯', 饭: '飯', 鸡: '雞', 鱼: '魚', 馆: '館', 湾: '灣', 区: '區', 乐: '樂', 华: '華', 发: '發', 万: '萬', 宝: '寶', 丽: '麗', 线: '線', 网: '網', 车: '車', 码: '碼', 国: '國', 际: '際', 戏: '戲', 剧: '劇', 点: '點', 烧: '燒', 药: '藥', 电: '電', 买: '買', 费: '費', 时: '時', 间: '間', 酱: '醬', 汇: '滙', 滙: '滙', 匯: '滙', 环: '環', 桥: '橋', 岛: '島', 游: '遊', 厅: '廳', 汉: '漢', 记: '記', 粤: '粵', 厨: '廚', 面: '麵', 葡: '葡', 澳: '澳', 凼: '氹' };
+const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[一-鿿]/g, c => SC[c] || c);
+const terms = () => S.q.trim().split(/\s+/).map(norm).filter(Boolean);
+const matchQ = o => { const t = terms(); return !t.length || t.every(x => o.hay.includes(x)); };
+const inSel = (o, sel = S.sel) => !sel || (sel.type === 'area' ? o.ar.includes(sel.name) : o.d.includes(sel.name));
+const inResort = o => !S.resort || o.resorts.includes(S.resort);
+function passF(o, f = S) {
+  if (f.src !== 'all' && o.k !== f.src) return false;
+  if (f.orgs.size && !f.orgs.has(o.org)) return false;
+  if (f.pay === 'qr' && !o.qr) return false;
+  if (f.pay === 'card' && !o.card) return false;
+  return true;
+}
+const passCat = o => S.cat === 'all' || o.cat === S.cat;
+const filtersOn = () => S.src !== 'all' || S.orgs.size > 0 || S.pay !== 'all';
+const nameOf = sel => sel.name;
+const slug = s => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
+
+/* ---------- boot ---------- */
+async function getJSON(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+async function boot() {
+  setDetent('half', false);
+  try { [DATA, GEO] = await Promise.all([getJSON('data/offers.json'), getJSON('data/geo.json')]); }
+  catch (e) { console.warn(e); renderFatal(); return; }
+  for (const f of GEO.districts.features) { DIST[f.properties.name] = f.properties; BY_SLUG[slug(f.properties.en)] = { type: 'district', name: f.properties.name }; }
+  for (const a of GEO.areas) { AREA[a.name] = a; a.districts.forEach(d => AREA_OF[d] = a.name); if (a.districts.length > 1) BY_SLUG[slug(a.en)] = { type: 'area', name: a.name }; }
+  ALL = DATA.offers.filter(o => (!o.s || o.s <= TODAY) && TODAY <= o.e).map(o => ({
+    ...o, left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
+    ar: [...new Set(o.d.map(d => AREA_OF[d]))],
+    hay: norm([o.n, o.v, o.b, o.orgFull, o.pay, o.cat, ...o.addr, ...o.d, ...o.d.map(d => DIST[d].en), ...o.resorts,
+      o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : '銀行優惠'].join(' ')),
+  }));
+  $('#q').placeholder = `搜尋 ${ALL.length} 項優惠：商戶、酒店、片區`;
+  S.sel = selFromHash();
+  render();
+  initMap();
+}
+
+/* ---------- rendering ---------- */
+function render() { renderHeader(); renderChips(); renderList(); updateMarkers(); }
+
+function scopeBase() { return ALL.filter(o => inSel(o) && inResort(o) && passF(o) && matchQ(o)); }
+
+function renderHeader() {
+  const home = !S.sel;
+  $('#h-home').hidden = !home; $('#h-dist').hidden = home;
+  if (!home) {
+    const n = S.sel.name, en = S.sel.type === 'area' ? AREA[n].en : DIST[n].en;
+    const list = ALL.filter(o => inSel(o) && passF(o)), up = list.filter(o => o.k === 'up').length;
+    $('#h-dist').innerHTML = `<div><h2 class="${n.length > 5 ? 'long' : ''}">${esc(n)}</h2><p>${esc(en)} · ${list.length} 項優惠${up ? `，其中 ${up} 項銀聯活動` : ''}</p></div>
+      <button class="x" type="button" data-act="close" aria-label="返回全澳"><span>${ic('x', 16, 2.6)}</span></button>`;
+  }
+  if (detent === 'peek') setDetent('peek', false);
+}
+
+function renderChips() {
+  const base = scopeBase();
+  const cnt = c => base.filter(o => o.cat === c).length;
+  let h = `<button class="chip round" type="button" data-act="filters" aria-label="篩選${filtersOn() ? '（已套用）' : ''}">${ic('sliders-horizontal', 17, 2.2)}${filtersOn() ? '<span class="flag"></span>' : ''}</button>`;
+  if (S.resort) h += `<button class="chip" type="button" aria-pressed="true" data-act="resort-clear" aria-label="取消只看${esc(S.resort)}">${ic('hotel', 15, 2.2)}${esc(S.resort)}${ic('x', 14, 2.6)}</button>`;
+  h += `<button class="chip" type="button" data-cat="all" aria-pressed="${S.cat === 'all'}">全部 <small>${base.length}</small></button>`;
+  for (const [c, i] of CATS) {
+    const n = cnt(c);
+    if (!n && S.cat !== c) continue;
+    h += `<button class="chip ico" type="button" data-cat="${c}" aria-pressed="${S.cat === c}">${ic(i, 15, 2.2)}${c} <small>${n}</small></button>`;
+  }
+  $('#chips').innerHTML = h;
+}
+
+const dis = () => ic('chevron-right', 16, 2.6, 'dis');
+function placeOf(o) {
+  if (o.all) return '全澳';
+  if (o.web) return '網上';
+  if (o.resorts.length) return o.resorts[0];
+  if (S.sel && S.sel.type === 'district' && o.addr.length) return o.addr[0].replace(/^[^：:]{1,24}[：:]\s*/, '') + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '');
+  const d = o.d.map(x => DIST[x].short);
+  return d.length ? d.slice(0, 2).join('、') + (d.length > 2 ? ' 等' : '') : '地點見官方頁';
+}
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
+function offerHTML(o) {
+  const eb = [o.v, o.k === 'bank' ? o.orgFull : ''].filter(Boolean).join(' · ');
+  const when = o.left <= SOON ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>` : `<span class="when">至 ${fmt(o.e)}</span>`;
+  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const also = (o.more || []).filter(u => /^https?:/.test(u));
+  return `<details class="offer" data-id="${esc(o.id)}"><summary class="row">
+<span class="tile">${ic(o.icon, 18, 2)}</span>
+<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>
+<span class="mt">${ic('map-pin', 12, 2.4)}<span>${esc(placeOf(o))}</span><span class="dot">·</span>${when}</span></span>${dis()}</summary>
+<div class="ob">${o.b && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
+<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd><dt>發起</dt><dd>${esc(o.orgFull)}</dd></dl>
+<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a>
+<span class="dom">將前往 ${esc(host(o.url))}</span>
+${also.length ? `<div class="also">其他官方頁：${also.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))}</a>`).join('')}</div>` : ''}
+</div></details>`;
+}
+
+const CHUNK = 12;
+function group(key, icon, label, list, open, urgent) {
+  GROUPS[key] = list;
+  return `<details class="grp" data-g="${key}"${open ? ' open' : ''}><summary class="gh"><span class="gt${urgent ? ' u' : ''}">${ic(icon, 17, 2.2)}</span><b>${label}</b><em>${list.length}</em>${dis()}</summary><div class="gb"></div></details>`;
+}
+function fillGroup(det, all) {
+  const list = GROUPS[det.dataset.g], gb = det.querySelector('.gb');
+  if (!list || (gb.dataset.n && !all)) return;
+  const n = all ? list.length : Math.min(CHUNK, list.length);
+  gb.innerHTML = list.slice(0, n).map(offerHTML).join('') + (n < list.length ? `<button class="more" type="button" data-act="more">顯示其餘 ${list.length - n} 項</button>` : '');
+  gb.dataset.n = n;
+}
+const byEnd = (a, b) => a.left - b.left || (a.v || a.n).localeCompare(b.v || b.n, 'zh-Hant') || a.n.localeCompare(b.n, 'zh-Hant');
+
+function emptyHTML(icon, title, text, btn) {
+  return `<div class="empty"><span class="tile">${ic(icon, 22, 2)}</span><b>${title}</b><span>${text}</span>${btn || ''}</div>`;
+}
+function footHTML() {
+  return `<p class="note">已按手機日期隱藏已結束的優惠 · 同一優惠可屬多個片區或分組 · 資料更新 ${fmt(DATA.updated)}<br>內容以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
+}
+
+function renderList() {
+  const L = $('#list');
+  for (const k in GROUPS) delete GROUPS[k];
+  if (!ALL.length) { L.innerHTML = emptyHTML('calendar-x', '這一批優惠已全部結束', `資料更新於 ${fmt(DATA.updated)}，請等下次每週更新。`) + footHTML(); return; }
+  const base = scopeBase(), items = base.filter(passCat).sort(byEnd);
+  let h = '';
+
+  if (S.q.trim()) {
+    const t = terms();
+    const sug = [...GEO.areas.filter(a => a.districts.length > 1).map(a => ({ type: 'area', name: a.name, en: a.en })),
+      ...GEO.districts.features.map(f => ({ type: 'district', name: f.properties.name, en: f.properties.en }))]
+      .filter(x => !S.sel && t.every(w => norm(x.name + x.en).includes(w)));
+    if (sug.length) {
+      h += `<p class="lh">片區</p><div class="card">` + sug.map(x => {
+        const n = ALL.filter(o => inSel(o, x) && passF(o)).length;
+        return `<button class="row sug" type="button" data-sel="${x.type}:${esc(x.name)}"><span class="tile">${ic('map-pin', 18, 2)}</span><span class="rt"><span class="tt">${esc(x.name)}</span><span class="mt"><span>${esc(x.en)} · ${n} 項優惠</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button>`;
+      }).join('') + `</div>`;
+    }
+    if (!items.length && !sug.length) {
+      L.innerHTML = emptyHTML('search-x', `找不到「${esc(S.q.trim())}」`, filtersOn() || S.cat !== 'all' ? '目前有篩選條件，放寬後或可找到。' : '試試商戶名、酒店名或片區名。',
+        `<button class="sec" type="button" data-act="${filtersOn() || S.cat !== 'all' ? 'clear-f' : 'clear-q'}">${filtersOn() || S.cat !== 'all' ? '清除篩選' : '清除搜尋'}</button>`) + footHTML();
+      return;
+    }
+    if (items.length) {
+      const q0 = t[0];
+      items.sort((a, b) => (norm(b.n + b.v).includes(q0) - norm(a.n + a.v).includes(q0)) || byEnd(a, b));
+      h += `<p class="lh"${sug.length ? ' style="margin-top:18px"' : ''}>優惠 · ${items.length} 項</p><div class="card">` + group('q', 'search', '搜尋結果', items, true) + `</div>`;
+    }
+    L.innerHTML = h + footHTML();
+    L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+    const g = L.querySelector('.grp[data-g=q]'); if (g) g.querySelector('summary').hidden = true;
+    return;
+  }
+
+  if (!items.length) {
+    const why = filtersOn() || S.cat !== 'all' || S.resort;
+    L.innerHTML = emptyHTML('search-x', why ? '沒有符合條件的優惠' : '這裡暫時沒有優惠', why ? '試試放寬篩選，或看看全澳的優惠。' : '可以看看附近片區，或全澳通用的優惠。',
+      `<button class="sec" type="button" data-act="${why ? 'clear-f' : 'close'}">${why ? '清除篩選' : '看全澳'}</button>`) + (S.sel ? allMacauCard() : '') + footHTML();
+    L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+    return;
+  }
+  const soon = items.filter(o => o.left <= SOON), up = items.filter(o => o.k === 'up'), bank = items.filter(o => o.k === 'bank');
+  h += `<div class="card">`;
+  if (soon.length) h += group('soon', 'clock', '即將結束', soon, true, true);
+  if (up.length) h += group('up', 'sparkles', '銀聯活動', up, true);
+  if (bank.length) h += group('bank', 'landmark', '銀行優惠 · 可用銀聯付款', bank, !!S.sel || !up.length);
+  h += `</div>`;
+  if (S.sel && !S.resort) h += allMacauCard();
+  L.innerHTML = h + footHTML();
+  L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+}
+function allMacauCard() {
+  const g = ALL.filter(o => (o.all || o.web) && !inSel(o) && passF(o) && passCat(o)).sort(byEnd);
+  return g.length ? `<div class="card">${group('all', 'globe', '全澳通用 · 在此區也可用', g, false)}</div>` : '';
+}
+function renderFatal() {
+  $('#list').innerHTML = emptyHTML('wifi-off', '未能載入優惠', '請檢查網絡連線，然後再試一次。', `<button class="pri" type="button" data-act="reload">重新載入</button>`);
+}
+
+/* ---------- list interactions ---------- */
+const list = $('#list');
+list.addEventListener('toggle', e => {
+  const d = e.target;
+  if (!d.open) return;
+  if (d.classList.contains('grp')) fillGroup(d);
+  if (d.classList.contains('offer')) {
+    list.querySelectorAll('details.offer[open]').forEach(x => { if (x !== d) x.open = false; });
+    requestAnimationFrame(() => {
+      const r = d.getBoundingClientRect(), Lr = list.getBoundingClientRect();
+      if (r.bottom > Lr.bottom - 8) list.scrollBy({ top: Math.min(r.bottom - Lr.bottom + 16, r.top - Lr.top - 8), behavior: REDUCED ? 'auto' : 'smooth' });
+    });
+  }
+}, true);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act],[data-cat],[data-sel]');
+  if (!b) return;
+  const a = b.dataset.act;
+  if (b.dataset.cat) { S.cat = b.dataset.cat; render(); return; }
+  if (b.dataset.sel) { const [type, name] = b.dataset.sel.split(':'); clearQ(); navigate({ type, name }); return; }
+  if (a === 'more') fillGroup(b.closest('details'), true);
+  else if (a === 'close') closeSel();
+  else if (a === 'filters') openFilters();
+  else if (a === 'about') openAbout();
+  else if (a === 'resort-clear') { S.resort = null; render(); }
+  else if (a === 'clear-q') { clearQ(); render(); }
+  else if (a === 'clear-f') { S.src = 'all'; S.orgs.clear(); S.pay = 'all'; S.cat = 'all'; S.resort = null; render(); }
+  else if (a === 'reload') location.reload();
+});
+
+/* ---------- search ---------- */
+const qi = $('#q');
+let qt = 0;
+qi.addEventListener('input', () => {
+  $('#qx').hidden = !qi.value;
+  clearTimeout(qt); qt = setTimeout(() => { S.q = qi.value; renderChips(); renderList(); list.scrollTop = 0; }, 120);
+});
+qi.addEventListener('focus', () => { if (detent !== 'full') setDetent('full'); });
+qi.addEventListener('keydown', e => { if (e.key === 'Enter') qi.blur(); if (e.key === 'Escape') { clearQ(); render(); qi.blur(); } });
+$('#qx').addEventListener('click', () => { clearQ(); render(); qi.focus(); });
+function clearQ() { S.q = ''; qi.value = ''; $('#qx').hidden = true; }
+
+/* ---------- sheet: three heights, drag the top part ---------- */
+const sheet = $('#sheet'), drag = $('#drag');
+const probe = document.createElement('div');
+probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+document.body.append(probe);
+const safe = () => { const cs = getComputedStyle(probe); return { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 }; };
+function heights() {
+  const H = innerHeight, s = safe();
+  const peek = Math.round(drag.offsetHeight + $('#chips').offsetHeight + 8 + s.b);
+  return { peek, half: clamp(Math.round(H * 0.52), Math.min(320, H - 120), H - 120), full: H - s.t - 64 };
+}
+function setDetent(d, anim = true) {
+  detent = d;
+  const h = heights()[d];
+  sheet.classList.toggle('anim', anim && !REDUCED);
+  sheet.style.height = h + 'px';
+  document.documentElement.style.setProperty('--sh', h + 'px');
+  sheet.dataset.detent = d; document.body.dataset.detent = d;
+}
+let ds = null, swallow = false;
+drag.addEventListener('pointerdown', e => { if (e.button) return; ds = { y: e.clientY, h: sheet.offsetHeight, id: e.pointerId, moved: false, v: 0, ly: e.clientY, lt: e.timeStamp }; });
+addEventListener('pointermove', e => {
+  if (!ds || e.pointerId !== ds.id) return;
+  const dy = e.clientY - ds.y;
+  if (!ds.moved) { if (Math.abs(dy) < 6) return; ds.moved = true; sheet.classList.remove('anim'); if (document.activeElement === qi) qi.blur(); }
+  const H = heights();
+  const h = clamp(ds.h - dy, H.peek - 24, H.full + 12);
+  sheet.style.height = h + 'px';
+  document.documentElement.style.setProperty('--sh', h + 'px');
+  const dt = e.timeStamp - ds.lt; if (dt > 0) ds.v = (e.clientY - ds.ly) / dt; ds.ly = e.clientY; ds.lt = e.timeStamp;
+});
+function endDrag(e) {
+  if (!ds || e.pointerId !== ds.id) return;
+  const s = ds; ds = null;
+  if (!s.moved) return;
+  swallow = true; setTimeout(() => swallow = false, 0);
+  const H = heights(), proj = sheet.offsetHeight - s.v * 180;
+  const order = ['peek', 'half', 'full'];
+  let best = order.reduce((a, b) => Math.abs(H[b] - proj) < Math.abs(H[a] - proj) ? b : a);
+  setDetent(best);
+}
+addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
+drag.addEventListener('click', e => { if (swallow) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('#grab').addEventListener('click', () => setDetent(detent === 'full' ? 'half' : detent === 'half' ? 'full' : 'half'));
+addEventListener('resize', () => setDetent(detent, false));
+
+/* ---------- navigation: #cotai style hashes so the phone's back gesture works ---------- */
+function selFromHash() { const h = decodeURIComponent(location.hash.slice(1)); return BY_SLUG[h] || null; }
+function hashOf(sel) { return sel ? '#' + slug(sel.type === 'area' ? AREA[sel.name].en : DIST[sel.name].en) : ''; }
+function navigate(sel, opt = {}) {
+  if (sel.type === 'area' && AREA[sel.name].districts.length === 1) sel = { type: 'district', name: AREA[sel.name].districts[0] };
+  const deeper = !S.sel || (S.sel.type === 'area' && sel.type === 'district');
+  const depth = (history.state && history.state.d) || 0;
+  try {
+    if (deeper) history.pushState({ d: depth + 1 }, '', hashOf(sel));
+    else history.replaceState({ d: depth }, '', hashOf(sel));
+  } catch (e) { /* history may be unavailable in some frames */ }
+  apply(sel, opt);
+}
+function closeSel() {
+  const depth = (history.state && history.state.d) || 0;
+  if (depth > 0) { history.go(-depth); return; }
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  apply(null);
+}
+const onHash = () => { const s = selFromHash(); if (JSON.stringify(s) !== JSON.stringify(S.sel)) apply(s); };
+addEventListener('popstate', onHash); addEventListener('hashchange', onHash);
+function apply(sel, opt = {}) {
+  const same = JSON.stringify(sel) === JSON.stringify(S.sel);
+  S.sel = sel; if (!same) S.resort = null;
+  if (detent === 'full' || (detent === 'peek' && sel)) setDetent('half');
+  render(); list.scrollTop = 0;
+  fly(opt.center);
+}
+
+/* ---------- map ---------- */
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const C = {
+  land: '#F4F2EC', urban: '#EFECE5', green: '#CDE7B8', wood: '#C3E1AC', sand: '#F3EBD3',
+  water: '#AFD6F3', waterLine: '#9CCBEC', building: '#E7E3DB', buildingLine: '#DBD6CC',
+  road: '#FFFFFF', roadCase: '#DCD7CE', major: '#FCE7AE', majorCase: '#E9CC86',
+  rail: '#C9C5BD', airport: '#E9E6EE', runway: '#DEDAE5', text: '#5C5C61', halo: '#FFFFFF', tint: '#FF9F0A'
+};
+const ZD = 12.3; // below: four areas; above: eleven districts
+const CLAMP = [113.524, 22.095, 113.604, 22.222]; // the visible centre stays inside this box (bundle_tiles.py packs tiles for it)
+const PACK = {};
+const pack = f => PACK[f] || (PACK[f] = getJSON(f).catch(e => { delete PACK[f]; throw e; }));
+const unb64 = t => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+function addPackProtocol() {
+  maplibregl.addProtocol('mo', async p => {
+    const [, kind, key] = p.url.match(/^mo:\/\/(t|g)\/(.+)$/) || [];
+    if (kind === 't') { const b = await pack(`map/t${key.split('/')[0]}.json`); return { data: b[key] ? unb64(b[key]) : new ArrayBuffer(0) }; }
+    const b = await pack('map/glyphs.json'), k = decodeURIComponent(key);
+    return { data: b[k] ? unb64(b[k]) : new ArrayBuffer(0) };
+  });
+}
+function pads() {
+  const s = safe(), sh = Math.min(sheet.offsetHeight, innerHeight * 0.62);
+  return { top: 76 + s.t, bottom: sh + 56, left: 28, right: 28 };
+}
+function liteStyle() {
+  return { version: 8, sources: { land: { type: 'geojson', data: GEO.land } }, layers: [
+    { id: 'bg', type: 'background', paint: { 'background-color': C.water } },
+    { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': C.land } },
+    { id: 'coast', type: 'line', source: 'land', paint: { 'line-color': C.waterLine, 'line-width': 1 } }] };
+}
+async function initMap() {
+  if (!window.maplibregl) { mapProblem(); return; }
+  let style = null;
+  if (!Q.has('lite')) try { addPackProtocol(); style = await getJSON('map/style.json'); await pack('map/t10.json'); } catch (e) { console.warn('packed map', e); style = null; }
+  if (!style && !Q.has('lite')) try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch(STYLE_URL, { signal: ctl.signal }); clearTimeout(t);
+    if (r.ok) style = await r.json();
+  } catch (e) { /* blocked or offline: fall back to the plain outline map */ }
+  lite = !style;
+  try {
+    map = new maplibregl.Map({
+      container: 'map', style: style || liteStyle(), bounds: GEO.macau, fitBoundsOptions: { padding: pads() },
+      minZoom: 9.5, maxZoom: lite ? 15.5 : 18, attributionControl: false,
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 150,
+      localIdeographFontFamily: "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"
+    });
+  } catch (e) { console.warn(e); mapProblem(); return; }
+  map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
+  lockZoom(); map.on('move', keepInMacau); addEventListener('resize', () => { lockZoom(); keepInMacau(); });
+  window.__map = map;
+  map.on('style.load', () => { if (!lite) restyle(); ownLayers(); syncSelLayer(); });
+  map.on('click', e => {
+    const f = map.queryRenderedFeatures(e.point, { layers: ['d-hit'] })[0];
+    if (!f) return;
+    const p = f.properties;
+    navigate(map.getZoom() < ZD ? { type: 'area', name: p.area } : { type: 'district', name: p.name });
+  });
+  let raf = 0;
+  map.on('move', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateMarkers(); }); });
+  if (lite) FRAMED ? toast('info', '這是預覽頁面，地圖以簡化版顯示，「我附近」暫不可用。正式上線後會顯示完整地圖。')
+    : toast('wifi-off', '地圖服務未能連接，暫時顯示簡化地圖。', 'reload', '重試');
+  buildMarkers(); updateMarkers();
+  if (S.sel) fly();
+}
+function lockZoom() {
+  const p = pads(), H = heights();
+  p.bottom = Math.min(H.half, innerHeight * 0.62) + 56;
+  const c = map.cameraForBounds(GEO.macau, { padding: p });
+  if (c) map.setMinZoom(Math.max(9.5, c.zoom - 0.15));
+}
+let clamping = false;
+function keepInMacau() {
+  if (clamping || !map) return;
+  const s = safe(), W = map.getCanvas().clientWidth, top = 76 + s.t;
+  const vis = map.unproject([W / 2, (top + Math.max(innerHeight - sheet.offsetHeight, top + 120)) / 2]);
+  const lng = clamp(vis.lng, CLAMP[0], CLAMP[2]), lat = clamp(vis.lat, CLAMP[1], CLAMP[3]);
+  if (lng === vis.lng && lat === vis.lat) return;
+  const c = map.getCenter();
+  clamping = true; map.setCenter([c.lng + lng - vis.lng, c.lat + lat - vis.lat]); clamping = false;
+}
+function set(id, prop, val) { try { map.setPaintProperty(id, prop, val); } catch (e) { /* layer lacks this property */ } }
+function hide(id) { map.setLayoutProperty(id, 'visibility', 'none'); }
+function restyle() {
+  for (const l of map.getStyle().layers) {
+    const id = l.id, t = l.type, sl = l['source-layer'] || '';
+    if (t === 'background') set(id, 'background-color', C.land);
+    if (t === 'fill-extrusion') { hide(id); continue; }
+    if (t === 'symbol') {
+      if (['poi', 'aerodrome_label', 'housenumber', 'water_name', 'mountain_peak', 'place'].includes(sl) || /poi|housenum/.test(id)) { hide(id); continue; }
+      map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:zh-Hant'], ['get', 'name:zh'], ['get', 'name']]);
+      set(id, 'text-color', C.text); set(id, 'text-halo-color', C.halo); set(id, 'text-halo-width', 1.4);
+      map.setLayerZoomRange(id, Math.max(l.minzoom || 0, 14.5), 24); // map text only at street level
+      if (sl === 'transportation_name') set(id, 'text-opacity', ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, 1]);
+      else set(id, 'text-opacity', ['case', ['within', GEO.macauClosed], 1, 0]);
+      continue;
+    }
+    if (sl === 'water' && t === 'fill') set(id, 'fill-color', C.water);
+    if (sl === 'waterway' && t === 'line') set(id, 'line-color', C.waterLine);
+    if (sl === 'landcover' && t === 'fill') { set(id, 'fill-color', /wood|forest/.test(id) ? C.wood : /sand|beach/.test(id) ? C.sand : C.green); set(id, 'fill-opacity', 1); }
+    if (sl === 'park' && t === 'fill') { set(id, 'fill-color', C.green); set(id, 'fill-opacity', 1); }
+    if (sl === 'landuse' && t === 'fill') set(id, 'fill-color', /park|cemetery|grass|pitch|stadium/.test(id) ? C.green : C.urban);
+    if (sl === 'building' && t === 'fill') { set(id, 'fill-color', C.building); set(id, 'fill-outline-color', C.buildingLine); }
+    if (sl === 'aeroway') { if (t === 'fill') set(id, 'fill-color', C.airport); if (t === 'line') set(id, 'line-color', C.runway); }
+    if (sl === 'boundary') { set(id, 'line-color', '#B9B4AA'); set(id, 'line-opacity', 0.6); }
+    if (sl === 'transportation' && t === 'line') {
+      const major = /motorway|trunk|primary/.test(id), casing = /casing/.test(id);
+      if (/rail|transit/.test(id)) set(id, 'line-color', C.rail);
+      else if (/path|pedestrian|track/.test(id)) set(id, 'line-color', '#E6E2DA');
+      else set(id, 'line-color', casing ? (major ? C.majorCase : C.roadCase) : (major ? C.major : C.road));
+      if (/^bridge_/.test(id) && /motorway|trunk|primary|secondary/.test(id) && !/link/.test(id)) { // the bridges across the water, easy to see at every zoom
+        set(id, 'line-color', casing ? '#B8B0A2' : '#FFFFFF');
+        set(id, 'line-width', casing ? ['interpolate', ['exponential', 1.4], ['zoom'], 10, 2.4, 13, 4.5, 16, 15, 18, 32]
+                                     : ['interpolate', ['exponential', 1.4], ['zoom'], 10, 1.2, 13, 2.8, 16, 12, 18, 27]);
+        map.setLayerZoomRange(id, 9, 24);
+      }
+    }
+  }
+  // fade land and roads outside Macau; redraw the sea on top so it stays clear; bridges and labels stay above both
+  const ids = map.getStyle().layers.map(l => l.id);
+  const below = ['bridge_motorway_link_casing', 'building'].find(i => ids.includes(i));
+  map.addSource('mask', { type: 'geojson', data: GEO.mask });
+  map.addLayer({ id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': C.land, 'fill-opacity': 0.78 } }, below);
+  map.addLayer({ id: 'water-top', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': C.water } }, below);
+}
+function ownLayers() {
+  const sym = map.getStyle().layers.find(l => l.type === 'symbol');
+  const before = sym ? sym.id : undefined;
+  map.addSource('dist', { type: 'geojson', data: GEO.districts });
+  map.addSource('borders', { type: 'geojson', data: GEO.borders });
+  map.addLayer({ id: 'd-hit', type: 'fill', source: 'dist', paint: { 'fill-color': '#000', 'fill-opacity': 0 } }, before);
+  map.addLayer({ id: 'd-sel-fill', type: 'fill', source: 'dist', filter: ['==', ['get', 'name'], ''], paint: { 'fill-color': C.tint, 'fill-opacity': 0.06 } }, before);
+  map.addLayer({ id: 'd-border', type: 'line', source: 'borders', minzoom: 11.6,
+    paint: { 'line-color': '#8E8E93', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11.6, 0, 12.4, 0.55], 'line-width': 1.1, 'line-dasharray': [2, 2] } }, before);
+  map.addLayer({ id: 'd-sel', type: 'line', source: 'dist', filter: ['==', ['get', 'name'], ''], paint: { 'line-color': C.tint, 'line-width': 2.5 } }, before);
+}
+function syncSelLayer() {
+  if (!map || !map.getLayer('d-sel')) return;
+  const f = S.sel && S.sel.type === 'district' ? ['==', ['get', 'name'], S.sel.name] : ['==', ['get', 'name'], ''];
+  map.setFilter('d-sel', f); map.setFilter('d-sel-fill', f);
+}
+function fly(center) {
+  if (!map) return;
+  syncSelLayer();
+  const p = pads(), o = { duration: REDUCED ? 0 : 650, essential: true };
+  // a padding option would stay on the map and add to later fitBounds padding, so centre with an offset instead
+  if (center) { map.easeTo({ ...o, center, zoom: 15, offset: [0, (p.top - p.bottom) / 2] }); return; }
+  o.padding = p; o.linear = true;
+  let b = !S.sel ? GEO.macau : S.sel.type === 'area' ? AREA[S.sel.name].bounds : GEO.dBounds[S.sel.name];
+  if (S.sel && S.sel.name === '路氹城') { // the resort strip, not the whole reclaimed land
+    const ll = Object.values(GEO.resorts), xs = ll.map(p => p[0]), ys = ll.map(p => p[1]);
+    b = [[Math.min(...xs) - 0.002, Math.min(...ys) - 0.0015], [Math.max(...xs) + 0.002, Math.max(...ys) + 0.0015]];
+  }
+  map.fitBounds(b, { ...o, maxZoom: 15.2 });
+}
+
+/* ---------- map badges: four areas when far, eleven districts when near, resorts inside Cotai ---------- */
+const MK = { area: [], dist: [], resort: [] };
+function badge(kind, name, en, onClick) {
+  const w = document.createElement('div'); w.className = 'mkw';
+  w.innerHTML = kind === 'resort'
+    ? `<button class="pin" type="button" aria-pressed="false"><span class="dot"></span><span class="lb"><b>${esc(name)}</b></span></button>`
+    : `<button class="mk" type="button" aria-pressed="false"><span class="pill"></span><span class="lb"><b>${esc(name)}</b><small>${esc(en)}</small></span></button>`;
+  const btn = w.firstElementChild;
+  btn.addEventListener('click', e => { e.stopPropagation(); onClick(); });
+  return { w, btn, name, num: btn.querySelector('.pill,.dot') };
+}
+function buildMarkers() {
+  for (const a of GEO.areas) {
+    const m = badge('area', a.name, a.en, () => navigate({ type: 'area', name: a.name }));
+    m.mk = new maplibregl.Marker({ element: m.w, anchor: 'center' }).setLngLat(a.anchor).addTo(map); MK.area.push(m);
+  }
+  for (const f of GEO.districts.features) {
+    const p = f.properties;
+    const m = badge('dist', p.short, p.en, () => navigate({ type: 'district', name: p.name }));
+    m.full = p.name;
+    m.mk = new maplibregl.Marker({ element: m.w, anchor: 'center' }).setLngLat(GEO.dAnchor[p.name]).addTo(map); MK.dist.push(m);
+  }
+  for (const [n, ll] of Object.entries(GEO.resorts)) {
+    const m = badge('resort', n, '', () => { S.resort = S.resort === n ? null : n; if (detent === 'peek') setDetent('half'); render(); list.scrollTop = 0; });
+    m.mk = new maplibregl.Marker({ element: m.w, anchor: 'center' }).setLngLat(ll).addTo(map); MK.resort.push(m);
+  }
+}
+function updateMarkers() {
+  if (!map || !MK.area.length) return;
+  const z = map.getZoom(), base = ALL.filter(o => passF(o) && passCat(o));
+  const far = z < ZD && !S.sel, cotai = S.sel && S.sel.name === '路氹城' && z >= 12.6;
+  const show = [];
+  for (const m of MK.area) {
+    const n = base.filter(o => o.ar.includes(m.name)).length;
+    const on = far && (n > 0 || (S.sel && S.sel.name === m.name));
+    vis(m, on, n, S.sel && S.sel.type === 'area' && S.sel.name === m.name); if (on) show.push(m);
+  }
+  for (const m of MK.dist) {
+    const n = base.filter(o => o.d.includes(m.full)).length;
+    const sel = !!(S.sel && S.sel.name === m.full);
+    const on = !far && !(cotai && m.full === '路氹城') && (n > 0 || sel);
+    vis(m, on, n, sel); if (on) show.push(m);
+  }
+  for (const m of MK.resort) {
+    const n = base.filter(o => o.resorts.includes(m.name)).length;
+    const on = cotai && n > 0;
+    vis(m, on, n, S.resort === m.name); if (on) show.push(m);
+  }
+  collide(show);
+}
+function vis(m, on, n, pressed) {
+  m.w.style.display = on ? '' : 'none';
+  if (!on) return;
+  m.n = n;
+  if (m.num.textContent !== String(n)) m.num.textContent = n;
+  const pw = m.num.offsetWidth; if (pw && pw !== m.pw) { m.pw = pw; m.btn.style.setProperty('--pw', pw + 'px'); }
+  m.btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+  m.btn.setAttribute('aria-label', `${m.full || m.name}，${n} 項優惠`);
+  m.w.style.zIndex = pressed ? 3 : 1;
+}
+const CANDS = { mk: ['', 'l'], pin: ['', 'r', 'lft', 'up'] };
+function collide(items) {
+  const kept = [];
+  const ui = ['#brand', '#locate', '#attr'].map(s => $(s).getBoundingClientRect()).filter(r => r.width);
+  const sheetTop = sheet.getBoundingClientRect().top;
+  const hit = r => kept.some(k => r.left < k.right && r.right > k.left && r.top < k.bottom && r.bottom > k.top) || ui.some(k => r.left < k.right + 4 && r.right > k.left - 4 && r.top < k.bottom + 4 && r.bottom > k.top - 4) || r.bottom > sheetTop - 2;
+  items.sort((a, b) => (b.btn.getAttribute('aria-pressed') === 'true') - (a.btn.getAttribute('aria-pressed') === 'true') || b.n - a.n);
+  for (const it of items) {
+    const kind = it.btn.classList.contains('pin') ? 'pin' : 'mk';
+    const num = it.num.getBoundingClientRect();
+    it.btn.style.visibility = ui.slice(0, 2).some(k => num.left < k.right && num.right > k.left && num.top < k.bottom && num.bottom > k.top) ? 'hidden' : '';
+    let ok = false;
+    for (const c of CANDS[kind]) {
+      it.btn.className = kind + (c ? ' ' + c : '');
+      const lb = it.btn.querySelector('.lb').getBoundingClientRect();
+      const r = { left: Math.min(num.left, lb.left) - 2, right: Math.max(num.right, lb.right) + 2, top: Math.min(num.top, lb.top) - 1, bottom: Math.max(num.bottom, lb.bottom) + 1 };
+      if (!hit(r)) { kept.push(r); ok = true; break; }
+    }
+    if (!ok) { it.btn.className = kind + ' nl'; kept.push(num); }
+  }
+}
+
+/* ---------- 我附近 ---------- */
+let me = null;
+function inPoly(x, y, rings) {
+  let inside = false;
+  for (const ring of rings) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function districtAt(x, y) {
+  for (const f of GEO.districts.features) {
+    const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    if (polys.some(p => inPoly(x, y, p))) return f.properties.name;
+  }
+  const [[a, b], [c, d]] = GEO.macau;
+  if (x < a - 0.01 || x > c + 0.01 || y < b - 0.01 || y > d + 0.01) return null;
+  let best = null, bd = 1e9;
+  for (const [n, [ax, ay]] of Object.entries(GEO.dAnchor)) { const dd = (ax - x) ** 2 + (ay - y) ** 2; if (dd < bd) { bd = dd; best = n; } }
+  return best;
+}
+function located(x, y) {
+  $('#locate').classList.remove('busy');
+  if (!GEO) return;
+  if (map) {
+    if (!me) { const el = document.createElement('div'); el.className = 'me'; el.setAttribute('aria-label', '你的位置'); me = new maplibregl.Marker({ element: el }).setLngLat([x, y]).addTo(map); }
+    else me.setLngLat([x, y]);
+  }
+  const d = districtAt(x, y);
+  if (!d) { toast('locate-off', '你目前不在澳門範圍內，先為你顯示全澳優惠。'); if (S.sel) closeSel(); else fly(); return; }
+  clearQ();
+  navigate({ type: 'district', name: d }, { center: [x, y] });
+}
+$('#locate').addEventListener('click', () => {
+  const at = (Q.get('at') || '').split(',').map(Number);
+  if (at.length === 2 && at.every(isFinite)) { located(at[0], at[1]); return; }
+  if (!('geolocation' in navigator) || !window.isSecureContext) { toast('locate-off', '這個瀏覽器未能使用定位，請直接點選地圖上的片區。'); return; }
+  $('#locate').classList.add('busy');
+  navigator.geolocation.getCurrentPosition(p => located(p.coords.longitude, p.coords.latitude), err => {
+    $('#locate').classList.remove('busy');
+    toast('locate-off', err.code === 1 ? (FRAMED ? '這個預覽頁面不能使用定位，請直接點選地圖上的片區。' : '未獲准取得位置。可在瀏覽器設定中允許，或直接點選地圖上的片區。') : '暫時未能定位，請稍後再試。');
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+});
+
+/* ---------- toast, offline ---------- */
+let tt = 0;
+function toast(icon, text, act, label) {
+  const t = $('#toast');
+  t.innerHTML = `${ic(icon, 18, 2.2)}<span>${esc(text)}</span>${act ? `<button type="button" data-act="${act}">${esc(label)}</button>` : ''}`;
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, act ? 8000 : 5000);
+}
+function netState() {
+  const o = $('#offline');
+  if (navigator.onLine) { o.hidden = true; return; }
+  o.innerHTML = `${ic('wifi-off', 16, 2.4)}<span>已離線 · 列表仍可查看，地圖可能不完整</span>`;
+  o.hidden = false;
+}
+addEventListener('online', netState); addEventListener('offline', netState); netState();
+function mapProblem() { toast('wifi-off', '地圖未能載入，列表仍可正常使用。', 'reload', '重試'); }
+
+/* ---------- dialogs: 篩選 and 關於 ---------- */
+const dlg = $('#dlg');
+let lastFocus = null;
+function openDlg(html) {
+  lastFocus = document.activeElement;
+  dlg.innerHTML = `<div class="dc" role="dialog" aria-modal="true" aria-labelledby="dt"><div class="bar"></div>${html}</div>`;
+  dlg.hidden = false;
+  const f = dlg.querySelector('[data-close]'); if (f) f.focus();
+}
+function closeDlg() { dlg.hidden = true; dlg.innerHTML = ''; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) closeDlg(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!dlg.hidden) closeDlg(); else if (S.sel && document.activeElement !== qi) closeSel();
+});
+const xBtn = `<button class="x" type="button" data-close aria-label="關閉"><span>${ic('x', 16, 2.6)}</span></button>`;
+
+let draft = null;
+function openFilters() {
+  draft = { src: S.src, orgs: new Set(S.orgs), pay: S.pay };
+  openDlg(`<header><h2 id="dt">篩選</h2>${xBtn}</header><div id="fbody"></div>`);
+  drawFilters();
+}
+function drawFilters() {
+  const scope = ALL.filter(o => inSel(o) && inResort(o) && matchQ(o) && passCat(o));
+  const orgs = [...new Set(ALL.map(o => o.org))].map(g => [g, scope.filter(o => o.org === g && passF(o, { ...draft, orgs: new Set() })).length])
+    .sort((a, b) => b[1] - a[1]);
+  const n = scope.filter(o => passF(o, draft)).length;
+  const seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-f="${k}" data-v="${v}" aria-pressed="${draft[k] === v}">${l}</button>`).join('')}</div>`;
+  $('#fbody').innerHTML = `
+<h3>來源</h3>${seg('src', [['all', '全部'], ['up', '銀聯活動'], ['bank', '銀行優惠']])}
+<h3>發起機構</h3><div class="wrap">${orgs.map(([g, c]) => `<button class="chip" type="button" data-f="orgs" data-v="${esc(g)}" aria-pressed="${draft.orgs.has(g)}">${esc(g)} <small>${c}</small></button>`).join('')}</div>
+<h3>付款方式</h3>${seg('pay', [['all', '全部'], ['qr', '二維碼'], ['card', '實體卡']])}
+<p class="small" style="margin-top:12px">不選發起機構即顯示全部。</p>
+<div class="foot"><button class="sec" type="button" data-f="reset">重設</button><button class="pri" type="button" data-f="apply">${n ? `顯示 ${n} 項` : '沒有符合的優惠'}</button></div>`;
+}
+dlg.addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b || !draft) return;
+  const f = b.dataset.f, v = b.dataset.v;
+  if (f === 'src' || f === 'pay') draft[f] = v;
+  else if (f === 'orgs') draft.orgs.has(v) ? draft.orgs.delete(v) : draft.orgs.add(v);
+  else if (f === 'reset') draft = { src: 'all', orgs: new Set(), pay: 'all' };
+  else if (f === 'apply') { Object.assign(S, draft); draft = null; closeDlg(); render(); list.scrollTop = 0; return; }
+  drawFilters();
+});
+
+function openAbout() {
+  const up = DATA ? fmt(DATA.updated) : '';
+  openDlg(`<header><h2 id="dt">關於本網站</h2>${xBtn}</header>
+<p>澳門著數地圖由個人獨立整理，把公開網頁上、條款寫明可用銀聯付款的澳門優惠，按片區放在地圖上，方便查看。本網站不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
+<h3>內容</h3>
+<p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
+<h3>私隱</h3>
+<p>不設帳戶、不放廣告、不收集個人資料。「我附近」只在你的手機上用位置判斷所在片區，不會傳送出去。地圖資料隨網站一併提供，看地圖時不會連到其他地圖服務；只有地圖程式庫從公共程式庫網站載入。</p>
+<h3>商標</h3>
+<p>文中提及的機構、商戶及酒店名稱只用作說明優惠所在，相關商標屬各自擁有人。</p>
+<h3>地圖與圖示</h3>
+<p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>。</p>`);
+}
+$('#brand').addEventListener('click', e => { e.preventDefault(); openAbout(); });
+
+boot();
+})();
