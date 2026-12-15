@@ -4,7 +4,15 @@
 
 - 非任何銀行、卡組織或商戶的官方網站，與它們沒有關聯。優惠簡介為自行改寫的要點，一切以官方條款為準。
 - 不設帳戶、不放廣告、不收集個人資料。「我附近」只在手機上判斷所在片區，不會傳送出去。
-- 已結束的優惠按手機日期自動隱藏；資料每週更新（`data/offers.json`）。
+- 已結束的優惠按手機日期自動隱藏；資料每週更新。
+
+## 資料怎樣生成
+
+- `source/offers.csv`：每行一項優惠（UTF-8，可用 Excel 開啟）；`source/updated.txt`：資料日期。
+- `python tools/build_site_data.py`：先檢查每一行，有問題就停下、不寫入；沒問題才生成 `data/` 和 `icons.js`。
+- `python tools/diff_offers.py`：列出和 `main` 相比的新增、更改和移除，用作每週更新的合併請求說明。
+- `python tools/bundle_tiles.py`：重新打包 `map/` 的地圖圖塊（很少需要）。
+- 需要 Python 3 和 shapely（`pip install shapely`）。
 
 ## 使用的開源資源
 

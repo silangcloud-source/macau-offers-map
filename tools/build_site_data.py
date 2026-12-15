@@ -1,0 +1,147 @@
+"""Build the site's data from source/offers.csv (one row per offer) and the map shapes in tools/geo.
+Usage, from the repository folder: python tools/build_site_data.py [offers.csv] [site folder]
+Checks every row first and stops, changing nothing, if any row has a problem.
+Writes data/offers.json, data/geo.json and icons.js. Offers outside their dates are kept; the page hides them by the phone's date."""
+import csv, datetime, json, re, sys, os
+from shapely.geometry import shape, mapping, box, LineString, Polygon
+from shapely.ops import unary_union, polylabel
+
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); GEO_DIR = f'{HERE}/geo'
+SRC = sys.argv[1] if len(sys.argv) > 1 else f'{ROOT}/source/offers.csv'
+SITE = sys.argv[2] if len(sys.argv) > 2 else ROOT
+# ---------- geography ----------
+G = {k: shape(v) for k, v in json.load(open(f'{GEO_DIR}/districts.geojson', encoding='utf-8')).items()}
+PEN = list(G)[:8]
+EN = {'筷子基·青洲': 'Fai Chi Kei', '黑沙環·祐漢·關閘': 'Areia Preta', '新橋·三盞燈·沙梨頭': 'San Kio',
+      '高士德·雅廉訪·提督': 'Horta e Costa', '荷蘭園·東望洋·水坑尾': 'Tap Seac', '新馬路·大三巴': 'Senado',
+      '新口岸·皇朝': 'NAPE', '南灣·西灣·下環': 'Nam Van', '氹仔': 'Taipa', '路氹城': 'Cotai', '路環': 'Coloane'}
+AREAS = [('澳門半島', 'Peninsula', PEN), ('氹仔', 'Taipa', ['氹仔']), ('路氹城', 'Cotai', ['路氹城']), ('路環', 'Coloane', ['路環'])]
+PLACES = json.load(open(f'{GEO_DIR}/places.json', encoding='utf-8'))
+r5 = lambda v: round(v, 5)
+
+def anchor(g):
+    big = max(getattr(g, 'geoms', [g]), key=lambda p: p.area); p = polylabel(big, 0.0002); return [r5(p.x), r5(p.y)]
+def bnds(g):
+    a, b, c, d = g.bounds; return [[r5(a), r5(b)], [r5(c), r5(d)]]
+
+# ---------- check the offers before writing anything ----------
+KINDS = {'銀聯活動', '銀行優惠·可用銀聯付款'}
+ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'}
+def is_date(v):
+    try: return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v)) and bool(datetime.date.fromisoformat(v))
+    except ValueError: return False
+D = list(csv.DictReader(open(SRC, encoding='utf-8-sig', newline='')))
+updated = open(os.path.join(os.path.dirname(SRC), 'updated.txt'), encoding='utf-8').read().strip()
+bad, seen = [], set()
+if not is_date(updated): bad.append(f'updated.txt: "{updated}" is not a YYYY-MM-DD date')
+for i, d in enumerate(D, start=2):  # row 1 is the header
+    d = {k: (v or '').strip() for k, v in d.items()}; D[i - 2] = d
+    at = f'row {i} ({d.get("活動名", "")[:24]})'
+    for c in ['類別', '發起方', '活動名', '結束', '一句話簡介', '適用方式', '片區', '官方鏈接']:
+        if not d.get(c): bad.append(f'{at}: 「{c}」 is empty')
+    if d.get('類別') and d['類別'] not in KINDS: bad.append(f'{at}: 「類別」 must be one of {sorted(KINDS)}')
+    for c in ['開始', '結束']:
+        if d.get(c) and not is_date(d[c]): bad.append(f'{at}: 「{c}」 "{d[c]}" is not a YYYY-MM-DD date')
+    if is_date(d.get('開始', '')) and is_date(d.get('結束', '')) and d['開始'] > d['結束']: bad.append(f'{at}: starts after it ends')
+    for z in filter(None, d.get('片區', '').split('、')):
+        if z not in ZONES: bad.append(f'{at}: unknown 片區 "{z}" (use 、 between several)')
+    for u in [d.get('官方鏈接', '')] + re.split(r'[\s；;、,]+', d.get('其他官方鏈接', '')):
+        if u and not u.startswith(('https://', 'http://')): bad.append(f'{at}: link "{u[:40]}" is not a web address')
+    key = (d.get('官方鏈接'), d.get('活動名'), d.get('地點／地址'))
+    if key in seen: bad.append(f'{at}: same offer as an earlier row')
+    seen.add(key)
+if bad:
+    print(f'{len(bad)} problem(s) in {SRC}; nothing was written:'); print('\n'.join('  ' + b for b in bad)); sys.exit(1)
+os.makedirs(f'{SITE}/data', exist_ok=True)
+
+macau = unary_union(list(G.values()))
+# Macau's own area (land, its sea and the University of Macau campus): lit on the map; everything else is shaded.
+# The official boundary lines come from the packed map (sar_boundary.json); the coast and the land border come from the district shapes.
+_B = json.load(open(f'{GEO_DIR}/sar_boundary.json', encoding='utf-8'))['lines']
+_ring = unary_union([LineString(l) for l in _B]).buffer(0.00015)  # closes the small gaps where tile pieces meet
+_faces = [Polygon(i) for g in getattr(_ring, 'geoms', [_ring]) for i in g.interiors]
+_faces = [f for f in _faces if f.area > 1e-5]  # keep the UM campus; the Hengqin port's Macau zone is a jagged piece inside one building, so it stays shaded
+sar = unary_union(_faces).buffer(0.00015)
+enclaves = unary_union(sorted(_faces, key=lambda f: f.area)[:-1]).buffer(0.00015)
+_land = shape(json.load(open(f'{GEO_DIR}/land.geojson', encoding='utf-8')))
+_rest = _land.difference(macau.buffer(0.00002))
+zhuhai = max(getattr(_rest, 'geoms', [_rest]), key=lambda g: g.area).difference(enclaves)  # Zhuhai and Hengqin, minus Macau's enclaves
+lit = unary_union([sar.difference(zhuhai), macau]).buffer(0).simplify(0.00002)
+geo = {
+    'districts': {'type': 'FeatureCollection', 'features': [
+        {'type': 'Feature', 'properties': {'name': k, 'short': k.split('·')[0], 'en': EN[k], 'area': '澳門半島' if k in PEN else k},
+         'geometry': mapping(G[k].simplify(0.00005))} for k in G]},
+    'dAnchor': {k: anchor(G[k]) for k in G},
+    'dBounds': {k: bnds(G[k]) for k in G},
+    'areas': [{'name': n, 'en': en, 'districts': ds, 'anchor': anchor(unary_union([G[d] for d in ds])),
+               'bounds': bnds(unary_union([G[d] for d in ds]))} for n, en, ds in AREAS],
+    'borders': {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {}, 'geometry': mapping(
+        unary_union([G[k].boundary.intersection(unary_union([G[j] for j in G if j != k]).buffer(0.00002)) for k in G]).simplify(0.00003))}]},
+    'land': mapping(macau.simplify(0.00005)),
+    'macau': bnds(macau),
+    'lit': mapping(lit),
+    'mask': {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {}, 'geometry': mapping(box(112.6, 21.4, 114.6, 22.9).difference(lit))}]},
+    'resorts': {k: [r5(v[0]), r5(v[1])] for k, v in PLACES.items() if k in
+                ['上葡京', '新濠影滙', '新濠天地', '威尼斯人', '倫敦人', '巴黎人', '美獅美高梅', '銀河', '葡京人']},
+}
+json.dump(geo, open(f'{SITE}/data/geo.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+# ---------- offers ----------
+DFIX = {'筷子基·青洲·台山': '筷子基·青洲'}
+ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '銀聯': '銀聯'}
+RESORTS = [('上葡京', ['上葡京']), ('新濠影滙', ['新濠影滙', '新濠影匯', '影滙W', 'W酒店']), ('新濠天地', ['新濠天地', '摩珀斯', '頤居', '蘇濠']),
+           ('威尼斯人', ['威尼斯人']), ('倫敦人', ['倫敦人']), ('巴黎人', ['巴黎人']), ('葡京人', ['葡京人']), ('美獅美高梅', ['美獅美高梅']),
+           ('銀河', ['銀河']), ('百老匯', ['百老匯']), ('金沙度假區', ['金沙度假區'])]
+def kind_of(s):  # (category chip, icon)
+    if re.search(r'乘車|公巴|巴士|的士|機票|航空|船票', s): return '出行', 'bus-front'
+    if re.search(r'住宿|酒店套票|客房', s): return '出行', 'bed-double'
+    if re.search(r'門票|樂園|劇|表演|演出|戲院|電影|影滙之星|蒲點|躍薈', s): return '娛樂', 'ticket'
+    if re.search(r'水療|SPA|Spa|美容|護理|按摩|Beauty|健身|抗衰|美甲|髮|攝影館|藝術|工作室', s): return '娛樂', 'sparkles'
+    if re.search(r'珠寶|鐘錶|首飾', s): return '購物', 'gem'
+    if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|[Bb]ar|BAR|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋', s): return '美食', 'utensils'
+    if re.search(r'商品|零售|購物|藥房|電器|超市|百貨|服飾|產品|商店|店|Sports|運動|數碼|攝影器材|時装|時裝|玉器|電腦|礦物|鞋|眼鏡|化妝|玩具|BABY|Baby|行$', s): return '購物', 'shopping-bag'
+    return '其他', 'credit-card'
+
+rows = []
+for d in D:
+    if True:
+        name = str(d['活動名']).strip(); venue = ''
+        if ' - ' in name: name = name.split(' - ')[-1].strip()
+        elif re.match(r'^[^\s-]{2,12}-[^\s]', name) and not name.startswith('Z '):
+            venue, name = name.split('-', 1)
+        name = re.sub(r'^銀聯[•·]', '', name)
+        summ = str(d['一句話簡介'] or '').strip()
+        dist = [DFIX.get(x, x) for x in str(d['片區'] or '').split('、') if x]
+        addr = str(d['地點／地址'] or '').strip()
+        hay = ' '.join([str(d['活動名']), addr, summ])
+        cat, icon = kind_of(hay if not re.search(r'行$', name) else hay + ' 行')
+        if '全澳' in dist and '二維碼' in str(d['適用方式']): icon = 'qr-code'
+        if '綫上' in dist or '網上' in str(d['適用方式']): icon = 'globe'
+        resorts = [n for n, keys in RESORTS if any(k in hay for k in keys)] if '路氹城' in dist else []
+        branches = [b.strip() for b in re.split(r'[；;]', addr) if b.strip()]
+        others = [u for u in re.split(r'[\s；;、,]+', str(d.get('其他官方鏈接') or '')) if u.startswith('http')]
+        # a missing start date means the offer is already running
+        rows.append({
+            'id': str(d.get('來源ID') or len(rows)), 'k': 'up' if d['類別'] == '銀聯活動' else 'bank',
+            'org': ORG.get(d['發起方'], d['發起方']), 'orgFull': d['發起方'], 'n': name, 'v': venue.strip(), 'b': summ,
+            's': str(d['開始'])[:10] if d['開始'] else '', 'e': str(d['結束'])[:10] if d['結束'] else '9999-12-31', 'pay': d['適用方式'], 'addr': branches,
+            'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
+            'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
+        })
+json.dump({'updated': updated, 'offers': rows}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+
+# ---------- icons (Lucide, ISC) ----------
+NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
+        'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
+        'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x']
+def inner(n):
+    s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
+    return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()
+open(f'{SITE}/icons.js', 'w', encoding='utf-8').write('/* Lucide icons (ISC) */\nwindow.ICONS=' + json.dumps({n: inner(n) for n in NEED}, ensure_ascii=False) + ';\n')
+
+import collections
+print('offers', len(rows), collections.Counter(r['k'] for r in rows), collections.Counter(r['cat'] for r in rows))
+cot = [r for r in rows if '路氹城' in r['d']]
+print('cotai', len(cot), collections.Counter(x for r in cot for x in (r['resorts'] or ['（無）'])))
+print('no-resort sample', [r['n'] for r in cot if not r['resorts']][:12])
+print('其他 sample', [r['n'] for r in rows if r['cat'] == '其他'][:20])
