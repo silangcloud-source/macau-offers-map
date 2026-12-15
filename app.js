@@ -332,7 +332,6 @@ const C = {
   rail: '#C9C5BD', airport: '#E9E6EE', runway: '#DEDAE5', text: '#5C5C61', halo: '#FFFFFF', tint: '#FF9F0A'
 };
 const ZD = 12.3; // below: four areas; above: eleven districts
-const CLAMP = [113.524, 22.095, 113.604, 22.222]; // the visible centre stays inside this box (bundle_tiles.py packs tiles for it)
 const PACK = {};
 const pack = f => PACK[f] || (PACK[f] = getJSON(f).catch(e => { delete PACK[f]; throw e; }));
 const unb64 = t => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
@@ -373,7 +372,7 @@ async function initMap() {
     });
   } catch (e) { console.warn(e); mapProblem(); return; }
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
-  lockZoom(); map.on('move', keepInMacau); addEventListener('resize', () => { lockZoom(); keepInMacau(); });
+  lockZoom(); map.on('move', keepInMacau); map.on('moveend', () => { autoUntil = 0; resetSlack(); }); addEventListener('resize', lockZoom);
   window.__map = map;
   map.on('style.load', () => { if (!lite) restyle(); ownLayers(); syncSelLayer(); });
   map.on('click', e => {
@@ -389,21 +388,45 @@ async function initMap() {
   buildMarkers(); updateMarkers();
   if (S.sel) fly();
 }
+// The map stays on Macau. The lock is worked out for the half-height list, so moving the list never shifts the map.
+let lockV = null, slackX = 0, slackY = 0, clamping = false, autoUntil = 0;
 function lockZoom() {
-  const p = pads(), H = heights();
-  p.bottom = Math.min(H.half, innerHeight * 0.62) + 56;
-  const c = map.cameraForBounds(GEO.macau, { padding: p });
-  if (c) map.setMinZoom(Math.max(9.5, c.zoom - 0.15));
+  const s = safe(), top = 76 + s.t, bottom = Math.max(innerHeight - Math.min(heights().half, innerHeight * 0.62) - 56, top + 120);
+  lockV = { top, bottom };
+  const c = map.cameraForBounds(GEO.macau, { padding: { top, bottom: innerHeight - bottom, left: 28, right: 28 } });
+  if (c) map.setMinZoom(Math.max(9.5, c.zoom - 0.02)); // no zooming out past the whole of Macau
+  resetSlack();
 }
-let clamping = false;
-function keepInMacau() {
-  if (clamping || !map) return;
-  const s = safe(), W = map.getCanvas().clientWidth, top = 76 + s.t;
-  const vis = map.unproject([W / 2, (top + Math.max(innerHeight - sheet.offsetHeight, top + 120)) / 2]);
-  const lng = clamp(vis.lng, CLAMP[0], CLAMP[2]), lat = clamp(vis.lat, CLAMP[1], CLAMP[3]);
-  if (lng === vis.lng && lat === vis.lat) return;
+function lockRange() {
+  // The view stays over Macau. Zoomed in, up to 20% of it may show past Macau's edge; that allowance shrinks to nothing as the
+  // view grows to Macau's size, and a view wider than Macau keeps Macau centred. So the overview cannot be dragged at all.
+  const W = map.getCanvas().clientWidth, a = map.unproject([0, lockV.top]), b = map.unproject([W, lockV.bottom]);
+  const [[x0, y0], [x1, y1]] = GEO.macau;
+  const rng = (lo, hi, p, q) => {
+    const span = q - p, B = hi - lo, sl = span * 0.2 * clamp((B - span) / (0.5 * B), 0, 1), m = lo + span / 2 - sl, n = hi - span / 2 + sl;
+    return m <= n ? [m, n] : [(lo + hi) / 2, (lo + hi) / 2];
+  };
+  return { cx: (a.lng + b.lng) / 2, cy: (a.lat + b.lat) / 2, rx: rng(x0, x1, a.lng, b.lng), ry: rng(y0, y1, b.lat, a.lat) };
+}
+const outBy = (v, [lo, hi]) => v < lo ? v - lo : v > hi ? v - hi : 0;
+function resetSlack() { // accept where the map is now (a flight to a district at Macau's edge may end a little past the range)
+  if (!map || !lockV) return;
+  const r = lockRange(); slackX = outBy(r.cx, r.rx); slackY = outBy(r.cy, r.ry);
+}
+function keepInMacau() { // never let the view drift further out than it was; tighten as it comes back in
+  if (clamping || !map || !lockV || performance.now() < autoUntil) return;
+  const r = lockRange();
+  const fix = (v, sl) => { // [move by, new slack]
+    if (!v) return [0, 0];
+    const same = Math.sign(v) === Math.sign(sl);
+    if (same && Math.abs(v) <= Math.abs(sl)) return [0, v];
+    return same ? [sl - v, sl] : [-v, 0];
+  };
+  const [dx, sx] = fix(outBy(r.cx, r.rx), slackX), [dy, sy] = fix(outBy(r.cy, r.ry), slackY);
+  slackX = sx; slackY = sy;
+  if (!dx && !dy) return;
   const c = map.getCenter();
-  clamping = true; map.setCenter([c.lng + lng - vis.lng, c.lat + lat - vis.lat]); clamping = false;
+  clamping = true; map.setCenter([c.lng + dx, c.lat + dy]); clamping = false;
 }
 function set(id, prop, val) { try { map.setPaintProperty(id, prop, val); } catch (e) { /* layer lacks this property */ } }
 function hide(id) { map.setLayoutProperty(id, 'visibility', 'none'); }
@@ -417,8 +440,8 @@ function restyle() {
       map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:zh-Hant'], ['get', 'name:zh'], ['get', 'name']]);
       set(id, 'text-color', C.text); set(id, 'text-halo-color', C.halo); set(id, 'text-halo-width', 1.4);
       map.setLayerZoomRange(id, Math.max(l.minzoom || 0, 14.5), 24); // map text only at street level
-      if (sl === 'transportation_name') set(id, 'text-opacity', ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, 1]);
-      else set(id, 'text-opacity', ['case', ['within', GEO.macauClosed], 1, 0]);
+      const inMacau = ['case', ['within', GEO.lit], 1, 0]; // no map text outside Macau
+      set(id, 'text-opacity', sl === 'transportation_name' ? ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15, inMacau] : inMacau);
       continue;
     }
     if (sl === 'water' && t === 'fill') set(id, 'fill-color', C.water);
@@ -442,16 +465,12 @@ function restyle() {
       }
     }
   }
-  // fade land and roads outside Macau; redraw the sea on top so it stays clear; bridges and labels stay above both
-  const ids = map.getStyle().layers.map(l => l.id);
-  const below = ['bridge_motorway_link_casing', 'building'].find(i => ids.includes(i));
-  map.addSource('mask', { type: 'geojson', data: GEO.mask });
-  map.addLayer({ id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': C.land, 'fill-opacity': 0.78 } }, below);
-  map.addLayer({ id: 'water-top', type: 'fill', source: 'openmaptiles', 'source-layer': 'water', filter: ['!=', ['get', 'brunnel'], 'tunnel'], paint: { 'fill-color': C.water } }, below);
 }
 function ownLayers() {
   const sym = map.getStyle().layers.find(l => l.type === 'symbol');
   const before = sym ? sym.id : undefined;
+  map.addSource('mask', { type: 'geojson', data: GEO.mask }); // everything outside Macau's own area (land, sea, UM campus) is shaded
+  map.addLayer({ id: 'shade', type: 'fill', source: 'mask', paint: { 'fill-color': '#1C1C1E', 'fill-opacity': 0.36 } }, before);
   map.addSource('dist', { type: 'geojson', data: GEO.districts });
   map.addSource('borders', { type: 'geojson', data: GEO.borders });
   map.addLayer({ id: 'd-hit', type: 'fill', source: 'dist', paint: { 'fill-color': '#000', 'fill-opacity': 0 } }, before);
@@ -469,6 +488,7 @@ function fly(center) {
   if (!map) return;
   syncSelLayer();
   const p = pads(), o = { duration: REDUCED ? 0 : 650, essential: true };
+  autoUntil = performance.now() + (REDUCED ? 100 : 1000); // the lock waits for the flight to land
   // a padding option would stay on the map and add to later fitBounds padding, so centre with an offset instead
   if (center) { map.easeTo({ ...o, center, zoom: 15, offset: [0, (p.top - p.bottom) / 2] }); return; }
   o.padding = p; o.linear = true;
