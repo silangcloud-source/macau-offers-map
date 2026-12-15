@@ -1,9 +1,9 @@
 """Pack a Macau extract of the OpenFreeMap vector tiles (OpenMapTiles schema, OSM data ODbL) into the site,
 so the map works where outside map services are blocked (a Claude page) and needs no third-party requests.
 Usage, from the repository folder: python tools/bundle_tiles.py [site folder] [--fonts-only]
-Writes map/style.json, map/t10.json … map/t14.json ({"z/x/y": base64 pbf}) and map/glyphs.json (Latin ranges only;
-Chinese is drawn with the phone's own font)."""
-import base64, gzip, json, math, os, sys, time, urllib.parse, urllib.request
+Writes map/style.json, one file per tile (map/tiles/z/x/y.pbf, so a phone loads only the tiles on screen) and the
+Latin glyph ranges (map/glyphs/<font>/<range>.pbf; Chinese is drawn with the phone's own font)."""
+import gzip, json, math, os, shutil, sys, time, urllib.parse, urllib.request
 
 SITE = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith('--') else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repository folder
 OUT = os.path.join(SITE, 'map'); os.makedirs(OUT, exist_ok=True)
@@ -67,17 +67,21 @@ def tile_range(z):
 tj = json.loads(get('https://tiles.openfreemap.org/planet'))
 tmpl = tj['tiles'][0]
 print('tiles from', tmpl)
+def put(path, b):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, 'wb').write(b)
+    return len(b)
+
 total = 0
-for z in range(10, 15):
-    if '--fonts-only' in sys.argv: break
-    bundle = {}
-    for x, y in tile_range(z):
-        b = get(tmpl.replace('{z}', str(z)).replace('{x}', str(x)).replace('{y}', str(y)))
-        if b: bundle[f'{z}/{x}/{y}'] = base64.b64encode(strip(b)).decode()
-    p = os.path.join(OUT, f't{z}.json')
-    json.dump(bundle, open(p, 'w'), separators=(',', ':'))
-    total += os.path.getsize(p)
-    print(f'z{z}: {len(bundle)} tiles, {os.path.getsize(p) / 1e6:.2f} MB')
+if '--fonts-only' not in sys.argv:
+    shutil.rmtree(os.path.join(OUT, 'tiles'), ignore_errors=True)
+    for z in range(10, 15):
+        n = size = 0
+        for x, y in tile_range(z):
+            b = get(tmpl.replace('{z}', str(z)).replace('{x}', str(x)).replace('{y}', str(y)))
+            if b: n += 1; size += put(os.path.join(OUT, 'tiles', str(z), str(x), f'{y}.pbf'), strip(b))
+        total += size
+        print(f'z{z}: {n} tiles, {size / 1e6:.2f} MB')
 
 # style: keep the vector layers we restyle, point sources and fonts at the page's own bundle
 st = json.loads(get('https://tiles.openfreemap.org/styles/liberty'))
@@ -99,13 +103,11 @@ st['glyphs'] = 'mo://g/{fontstack}/{range}'
 st.pop('sprite', None)
 json.dump(st, open(os.path.join(OUT, 'style.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
-glyphs = {}
+shutil.rmtree(os.path.join(OUT, 'glyphs'), ignore_errors=True)
+n = 0
 for fs in sorted(stacks):
     for r in ['0-255', '256-511', '8192-8447', '65024-65279', '65280-65535']:
         b = get(glyph_tmpl.replace('{fontstack}', urllib.parse.quote(fs)).replace('{range}', r))
-        if b: glyphs[f'{fs}/{r}'] = base64.b64encode(b).decode()
-p = os.path.join(OUT, 'glyphs.json')
-json.dump(glyphs, open(p, 'w'), separators=(',', ':'))
-total += os.path.getsize(p) + os.path.getsize(os.path.join(OUT, 'style.json'))
-print('fonts', sorted(stacks), len(glyphs), f'{os.path.getsize(p) / 1e6:.2f} MB')
+        if b: n += 1; total += put(os.path.join(OUT, 'glyphs', fs.replace(' ', '-').replace(',', '_'), f'{r}.pbf'), b)
+print('fonts', sorted(stacks), n, 'ranges')
 print(f'total {total / 1e6:.2f} MB, style layers {len(layers)}')

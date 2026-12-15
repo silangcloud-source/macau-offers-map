@@ -32,7 +32,7 @@ body[data-detent=full] #attr{opacity:0;pointer-events:none}
 
 /* ---------- sheet ---------- */
 #sheet{position:fixed;left:0;right:0;bottom:0;z-index:6;height:50vh;max-width:640px;margin:0 auto;display:flex;flex-direction:column;
-  background:rgba(247,247,249,.94);-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);
+  background:#F7F7F9; /* solid: a blur over the moving map has to be redrawn every frame and made dragging stutter */
   border-radius:22px 22px 0 0;box-shadow:0 -.5px 0 rgba(0,0,0,.08),0 -8px 30px rgba(0,0,0,.10);animation:rise .6s var(--spring) .1s both}
 #sheet.anim{transition:height .45s var(--spring)}
 #drag{flex:none;touch-action:none;user-select:none;-webkit-user-select:none}

@@ -332,15 +332,13 @@ const C = {
   rail: '#C9C5BD', airport: '#E9E6EE', runway: '#DEDAE5', text: '#5C5C61', halo: '#FFFFFF', tint: '#FF9F0A'
 };
 const ZD = 12.3; // below: four areas; above: eleven districts
-const PACK = {};
-const pack = f => PACK[f] || (PACK[f] = getJSON(f).catch(e => { delete PACK[f]; throw e; }));
-const unb64 = t => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
-function addPackProtocol() {
-  maplibregl.addProtocol('mo', async p => {
+// The map's own files, one per tile, so a phone loads only what is on screen. A tile we did not pack is an empty tile.
+function addTileProtocol() {
+  maplibregl.addProtocol('mo', async (p, ctl) => {
     const [, kind, key] = p.url.match(/^mo:\/\/(t|g)\/(.+)$/) || [];
-    if (kind === 't') { const b = await pack(`map/t${key.split('/')[0]}.json`); return { data: b[key] ? unb64(b[key]) : new ArrayBuffer(0) }; }
-    const b = await pack('map/glyphs.json'), k = decodeURIComponent(key);
-    return { data: b[k] ? unb64(b[k]) : new ArrayBuffer(0) };
+    const path = kind === 't' ? `map/tiles/${key}.pbf` : `map/glyphs/${decodeURIComponent(key).replace(/ /g, '-').replace(/,/g, '_')}.pbf`;
+    const r = await fetch(path, { signal: ctl && ctl.signal });
+    return { data: r.ok ? await r.arrayBuffer() : new ArrayBuffer(0) };
   });
 }
 function pads() {
@@ -356,7 +354,7 @@ function liteStyle() {
 async function initMap() {
   if (!window.maplibregl) { mapProblem(); return; }
   let style = null;
-  if (!Q.has('lite')) try { addPackProtocol(); style = await getJSON('map/style.json'); await pack('map/t10.json'); } catch (e) { console.warn('packed map', e); style = null; }
+  if (!Q.has('lite')) try { addTileProtocol(); style = await getJSON('map/style.json'); } catch (e) { console.warn('packed map', e); style = null; }
   if (!style && !Q.has('lite')) try {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
     const r = await fetch(STYLE_URL, { signal: ctl.signal }); clearTimeout(t);
@@ -367,6 +365,7 @@ async function initMap() {
     map = new maplibregl.Map({
       container: 'map', style: style || liteStyle(), bounds: GEO.macau, fitBoundsOptions: { padding: pads() },
       minZoom: 9.5, maxZoom: lite ? 15.5 : 18, attributionControl: false,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // 3x phones would draw 2.25x the pixels for no visible gain
       dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 150,
       localIdeographFontFamily: "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"
     });
@@ -381,8 +380,10 @@ async function initMap() {
     const p = f.properties;
     navigate(map.getZoom() < ZD ? { type: 'area', name: p.area } : { type: 'district', name: p.name });
   });
-  let raf = 0;
-  map.on('move', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateMarkers(); }); });
+  // Markers move with the map by themselves. Re-check which ones show only when the zoom crosses a threshold,
+  // and re-place their labels once the map stops: measuring them on every frame made dragging stutter.
+  map.on('zoom', () => { if (markerMode() !== shownMode) updateMarkers(); });
+  map.on('moveend', () => collide(shown));
   if (lite) FRAMED ? toast('info', '這是預覽頁面，地圖以簡化版顯示，「我附近」暫不可用。正式上線後會顯示完整地圖。')
     : toast('wifi-off', '地圖服務未能連接，暫時顯示簡化地圖。', 'reload', '重試');
   buildMarkers(); updateMarkers();
@@ -469,8 +470,6 @@ function restyle() {
 function ownLayers() {
   const sym = map.getStyle().layers.find(l => l.type === 'symbol');
   const before = sym ? sym.id : undefined;
-  map.addSource('mask', { type: 'geojson', data: GEO.mask }); // everything outside Macau's own area (land, sea, UM campus) is shaded
-  map.addLayer({ id: 'shade', type: 'fill', source: 'mask', paint: { 'fill-color': '#1C1C1E', 'fill-opacity': 0.36 } }, before);
   map.addSource('dist', { type: 'geojson', data: GEO.districts });
   map.addSource('borders', { type: 'geojson', data: GEO.borders });
   map.addLayer({ id: 'd-hit', type: 'fill', source: 'dist', paint: { 'fill-color': '#000', 'fill-opacity': 0 } }, before);
@@ -527,11 +526,17 @@ function buildMarkers() {
     m.mk = new maplibregl.Marker({ element: m.w, anchor: 'center' }).setLngLat(ll).addTo(map); MK.resort.push(m);
   }
 }
+let shown = [], shownMode = '';
+function markerMode() {
+  const z = map.getZoom();
+  return [z < ZD && !S.sel, !!(S.sel && S.sel.name === '路氹城' && z >= 12.6)].join();
+}
 function updateMarkers() {
   if (!map || !MK.area.length) return;
-  const z = map.getZoom(), base = ALL.filter(o => passF(o) && passCat(o));
-  const far = z < ZD && !S.sel, cotai = S.sel && S.sel.name === '路氹城' && z >= 12.6;
-  const show = [];
+  const base = ALL.filter(o => passF(o) && passCat(o));
+  shownMode = markerMode();
+  const [far, cotai] = shownMode.split(',').map(v => v === 'true');
+  const show = shown = [];
   for (const m of MK.area) {
     const n = base.filter(o => o.ar.includes(m.name)).length;
     const on = far && (n > 0 || (S.sel && S.sel.name === m.name));

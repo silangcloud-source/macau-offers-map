@@ -80,7 +80,6 @@ geo = {
     'land': mapping(macau.simplify(0.00005)),
     'macau': bnds(macau),
     'lit': mapping(lit),
-    'mask': {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {}, 'geometry': mapping(box(112.6, 21.4, 114.6, 22.9).difference(lit))}]},
     'resorts': {k: [r5(v[0]), r5(v[1])] for k, v in PLACES.items() if k in
                 ['上葡京', '新濠影滙', '新濠天地', '威尼斯人', '倫敦人', '巴黎人', '美獅美高梅', '銀河', '葡京人']},
 }
