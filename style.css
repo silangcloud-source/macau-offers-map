@@ -358,3 +358,11 @@ body[data-strip] #legend{display:none}
 .sc .hcm .pay.no{color:#B42318}
 .sc .hcm .dot{color:#C7C7CC}
 .hgo{margin-left:auto;display:inline-flex;align-items:center;gap:2px;min-height:30px;padding:0 10px;border-radius:15px;background:var(--tint);color:var(--ink);font-size:13px;font-weight:600;text-decoration:none}
+
+/* what you pay: dark for what you pay, yellow for what you keep */
+.pb{display:flex;align-items:center;gap:8px;margin:5px 0 3px;min-width:0}
+.pb i{flex:none;width:64px;height:6px;border-radius:3px;background:linear-gradient(90deg,#1C1C1E calc(100% - var(--p)),#FFC53D 0)}
+.pb em{font-style:normal;font-size:13px;font-weight:600;color:#1C1C1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nu .pb i{opacity:.35}.nu .pb em{color:var(--sub)}
+.hc .pb{margin:4px 0 2px}.hc .pb i{width:44px}.hc .pb em{font-size:12px}
+.sc .pb{margin-top:6px}.sc .pb i{width:88px;height:7px}

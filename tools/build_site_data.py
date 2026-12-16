@@ -109,7 +109,7 @@ def kind_of(s):  # (category chip, icon)
     if re.search(r'門票|樂園|劇|表演|演出|戲院|電影|影滙之星|蒲點|躍薈', s): return '娛樂', 'ticket'
     if re.search(r'水療|SPA|Spa|美容|護理|按摩|Beauty|健身|抗衰|美甲|髮|攝影館|藝術|工作室', s): return '娛樂', 'sparkles'
     if re.search(r'珠寶|鐘錶|首飾', s): return '購物', 'gem'
-    if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|[Bb]ar|BAR|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋', s): return '美食', 'utensils'
+    if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|[Bb]ar|BAR|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋|(?<!奶)粉(?!底)|牛肉|越南|拉麵|壽司|串燒|鴨|雞', s): return '美食', 'utensils'
     if re.search(r'商品|零售|購物|藥房|電器|超市|百貨|服飾|產品|商店|店|Sports|運動|數碼|攝影器材|時装|時裝|玉器|電腦|礦物|鞋|眼鏡|化妝|玩具|BABY|Baby|行$', s): return '購物', 'shopping-bag'
     return '其他', 'credit-card'
 
