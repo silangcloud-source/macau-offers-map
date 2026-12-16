@@ -18,7 +18,10 @@ i[data-ic]{display:contents}
 [hidden]{display:none !important}
 
 #map{position:fixed;inset:0}
-.frost{background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:0 1px 6px rgba(0,0,0,.12)}
+/* No blur over the map: a phone would have to re-blur the moving map under each of these on every frame. */
+.frost{background:rgba(255,255,255,.95);box-shadow:0 1px 6px rgba(0,0,0,.12)}
+/* Badges ride on their own layer, so moving the map only slides them instead of repainting them. */
+.maplibregl-marker{will-change:transform;contain:layout style}
 #brand{position:fixed;left:12px;top:calc(12px + var(--st));z-index:5;padding:7px 14px 8px 12px;border-radius:14px;text-decoration:none;color:var(--ink);display:flex;flex-direction:column;gap:1px}
 #brand b{font-size:17px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
 #brand span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--sub)}
@@ -138,7 +141,7 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .pill::after,.pin .dot::after{content:"";position:absolute;inset:-9px}
 .mk:active .pill,.pin:active .dot{transform:translate(-50%,-50%) scale(.92)}
 .mk[aria-pressed=true] .pill,.pin[aria-pressed=true] .dot{background:var(--tint);color:var(--ink)}
-.lb{position:absolute;display:flex;flex-direction:column;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff;pointer-events:none}
+.lb{position:absolute;display:flex;flex-direction:column;text-shadow:0 0 2px #fff,0 0 3px #fff,0 0 4px #fff;pointer-events:none}
 .lb b{font-size:13px;font-weight:600;line-height:1.2}
 .lb small{font-size:11px;font-weight:500;color:var(--sub);line-height:1.25}
 .mk .lb{top:0;left:calc(var(--pw) / 2 + 6px);transform:translateY(-50%);text-align:left}

@@ -394,7 +394,7 @@ async function initMap() {
       container: 'map', style: style || liteStyle(), bounds: GEO.macau, fitBoundsOptions: { padding: pads() },
       minZoom: 9.5, maxZoom: lite ? 15.5 : 18, attributionControl: false,
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // 3x phones would draw 2.25x the pixels for no visible gain
-      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 150,
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 100,
       localIdeographFontFamily: "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"
     });
   } catch (e) { console.warn(e); mapProblem(); return; }
@@ -466,6 +466,8 @@ function restyle() {
     const id = l.id, t = l.type, sl = l['source-layer'] || '';
     if (t === 'background') set(id, 'background-color', C.land);
     if (t === 'fill-extrusion') { hide(id); continue; }
+    // decoration nobody misses at Macau's scale; each drawn layer costs time on every frame
+    if (/hatching|^tunnel_|^boundary|aeroway_taxiway|park_outline|waterway_tunnel/.test(id)) { hide(id); continue; }
     if (t === 'symbol') {
       if (['poi', 'aerodrome_label', 'housenumber', 'water_name', 'mountain_peak', 'place'].includes(sl) || /poi|housenum/.test(id)) { hide(id); continue; }
       map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:zh-Hant'], ['get', 'name:zh'], ['get', 'name']]);
