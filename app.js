@@ -72,11 +72,11 @@ const nameOf = sel => sel.name;
 const slug = s => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------- boot ---------- */
-// Venue photos (Wikimedia Commons, freely licensed; credits in 關於本網站). A shop inside a resort shows the
-// resort's photo labelled with the resort's name, so the photo says where it is, not what the shop looks like.
+// Photos (Wikimedia Commons, freely licensed; credits in 關於本網站), keyed by the merchant or venue they show.
+// A photo appears only on its own subject: a venue's card shows the venue, a shop shows the shop, and a shop
+// inside a resort never borrows the resort's photo.
 let PHOTOS = {};
-const ALIAS = { 倫敦人: '澳門倫敦人', 巴黎人: '澳門巴黎人', 葡京人: '澳門葡京人', 新葡京: '新葡京酒店', 金沙: '澳門金沙' };
-const photoKey = x => { const o = x.members ? x.members[0] : x; return [o.v, ALIAS[o.v], o.resorts[0], ALIAS[o.resorts[0]]].find(k => k && PHOTOS[k]); };
+const photoKey = x => { const o = x.members ? x.members[0] : x; return x.members ? (PHOTOS[o.v] && o.v) : [o.sj, o.v && o.sj === o.v ? o.v : ''].find(k => k && PHOTOS[k]); };
 const photoHTML = (x, cls) => {
   const k = photoKey(x); if (!k) return '';
   const img = `<img src="${esc(PHOTOS[k].src)}" alt="" loading="lazy" decoding="async">`;
@@ -116,6 +116,11 @@ function render() { if (S.cat === '全澳' && !wideOn()) S.cat = 'all'; renderHe
 // Searching from the start page looks everywhere, 澳門以外 included.
 function scopeBase() { const all = !S.sel && S.q.trim(); return ALL.filter(o => (narrowed() ? inPlace(o) : all || inSel(o)) && passF(o) && matchQ(o)); }
 
+// 全澳通用 sits on its own in the top bar, apart from the categories; tap again to go back to the area's own offers
+function wideBtn() {
+  const n = wideOn() ? wideList().length : 0, on = S.cat === '全澳';
+  return n ? `<button class="widep" type="button" data-cat="${on ? 'all' : '全澳'}" aria-pressed="${on}">${ic('globe', 15, 2.2)}全澳通用<small>${n}</small></button>` : '';
+}
 function renderHeader() {
   const home = !S.sel;
   $('#b-home').hidden = !home; $('#b-sel').hidden = home;
@@ -123,7 +128,7 @@ function renderHeader() {
     const L0 = isList(S.sel) && LISTS[S.sel.name];
     const n = L0 ? L0.name : S.sel.name, en = L0 ? L0.en : isAway(S.sel) ? 'Outside Macau' : S.sel.type === 'area' ? AREA[n].en : DIST[n].en;
     const list = ALL.filter(o => inSel(o) && passF(o)), free = list.filter(o => o.el !== 'boc').length;
-    $('#b-sel').innerHTML = `<button class="bk" type="button" data-act="close" aria-label="返回全澳">${ic('chevron-left', 22, 2.6)}</button><div class="bt"><b>${esc(n)}</b></div>`;
+    $('#b-sel').innerHTML = `<button class="bk" type="button" data-act="close" aria-label="返回全澳">${ic('chevron-left', 22, 2.6)}</button><div class="bt"><b>${esc(n)}</b></div>${wideBtn()}`;
   }
   renderSum();
   if (detent === 'peek') setDetent('peek', false);
@@ -147,8 +152,6 @@ function renderChips() {
   if (S.near) h += `<button class="chip" type="button" aria-pressed="true" data-act="near-clear" aria-label="取消只看這一帶">${ic('map-pin', 15, 2.2)}這一帶${ic('x', 14, 2.6)}</button>`;
   if (S.place !== null) { const n = PL[S.place].name || '此地點'; h += `<button class="chip" type="button" aria-pressed="true" data-act="place-clear" aria-label="取消只看${esc(n)}">${ic(PL[S.place].p === 'v' ? 'hotel' : 'map-pin', 15, 2.2)}${esc(n)}${ic('x', 14, 2.6)}</button>`; }
   h += `<button class="chip" type="button" data-cat="all" aria-pressed="${S.cat === 'all'}">全部 <small>${base.length}</small></button>`;
-  const wide = wideOn() ? wideList().length : 0;
-  if (wide) h += `<button class="chip ico wide" type="button" data-cat="全澳" aria-pressed="${S.cat === '全澳'}">${ic('globe', 15, 2.2)}全澳通用 <small>${wide}</small></button>`;
   for (const [c, i] of CATS) {
     const n = cnt(c);
     if (!n && S.cat !== c) continue;

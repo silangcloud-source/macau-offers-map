@@ -128,6 +128,14 @@ def venue_name(n):
     return m if len(m) >= 2 else n
 CAT_NAMES = {'美食': 'utensils', '購物': 'shopping-bag', '娛樂': 'ticket', '出行': 'bus-front', '其他': 'credit-card'}  # optional 「類型」 column overrides the guess
 CN = dict(zip('一二三四五六七八九', '123456789'))
+def subject_of(n):
+    """the merchant or venue an offer is about, used to match its photo (新八佰伴銀聯券包 -> 新八佰伴)"""
+    n = re.sub(r'^\s*[「『]?', '', n); n = re.sub(r'(20\d\d年?)', '', n)
+    n = re.split(r'(優惠|活動|賞味|消費|抽獎|立減|回贈|禮遇|計劃|體檢|迎新|專享|限時|折扣|套餐|指定|會員|雙倍|滿額|賞|·|•|\s-\s)', n)[0]
+    n = re.sub(r'[（(][^）)]*[）)]', '', n).strip(' -–—「」『』')
+    m = re.sub(r'銀聯.*$', '', n).strip()
+    return m if len(m) >= 2 else n
+
 def tag_of(s, name=''):
     """A short label for what the offer gives (88折, 滿100減20, 送100券...) and, where it can be compared, the most it saves in %."""
     if '抽獎' in name: return '抽獎', None
@@ -225,7 +233,7 @@ for d in D:
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
-            't': tag, 'p': pct, 'el': el, 'pt': pt,
+            't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name),
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better
             'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 else 0,
         })

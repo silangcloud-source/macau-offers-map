@@ -1,8 +1,9 @@
-"""Venue photos from Wikimedia Commons, freely licensed, with their credits.
+"""Merchant and venue photos from Wikimedia Commons, freely licensed, with their credits.
 
-Reads tools/venue_photos.json ({venue: "File:..."}), asks Commons for each file's licence and author,
+Reads tools/photos.json ({merchant or venue as the site names it: "File:..."}; each photo must show that
+merchant or venue itself, checked by eye before it is listed), asks Commons for each file's licence and author,
 keeps only CC BY / CC BY-SA / CC0 / public-domain files, downloads an 800 px copy, crops it to 16:9
-and writes img/v/<n>.jpg plus data/photos.json ({venue: {src, author, license, licenseUrl, page}}).
+and writes img/v/<n>.jpg plus data/photos.json ({name: {src, author, license, licenseUrl, page}}).
 
 Run from the repository: python tools/bundle_photos.py
 """
@@ -23,14 +24,17 @@ def fetch(url, tries=(0, 20, 60)):
 
 def text(h): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', h or '')).strip()
 
-want = json.load(open('tools/venue_photos.json', encoding='utf-8'))
-q = urllib.parse.urlencode({'action': 'query', 'titles': '|'.join(want.values()), 'prop': 'imageinfo',
-                            'iiprop': 'url|extmetadata', 'iiurlwidth': 800, 'format': 'json', 'formatversion': 2})
-pages = {p['title']: p for p in json.loads(fetch('https://commons.wikimedia.org/w/api.php?' + q))['query']['pages']}
+want = json.load(open('tools/photos.json', encoding='utf-8'))
+pages, files = {}, list(dict.fromkeys(want.values()))
+for k in range(0, len(files), 40):  # the API takes up to 50 titles a call
+    q = urllib.parse.urlencode({'action': 'query', 'titles': '|'.join(files[k:k + 40]), 'prop': 'imageinfo',
+                                'iiprop': 'url|extmetadata', 'iiurlwidth': 800, 'format': 'json', 'formatversion': 2})
+    pages.update({p['title']: p for p in json.loads(fetch('https://commons.wikimedia.org/w/api.php?' + q))['query']['pages']}); time.sleep(2)
 norm = {t.replace('_', ' '): t for t in pages}
 out = {}
 import os
 os.makedirs('img/v', exist_ok=True)
+for f in os.listdir('img/v'): os.remove(os.path.join('img/v', f))  # rebuilt from the list each time
 for i, (venue, title) in enumerate(want.items()):
     p = pages.get(title) or pages.get(norm.get(title, ''))
     ii = (p or {}).get('imageinfo', [{}])[0]; m = ii.get('extmetadata') or {}
