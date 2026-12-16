@@ -96,7 +96,7 @@ async function boot() {
       o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : '銀行優惠',
       ...(o.x || []), o.x && o.x.length ? `澳門以外 境外 外地 ${o.g} ${o.x.includes('內地') ? '中國內地 大陸 國內' : ''}` : ''].join(' ')),
   }));
-  PL = (DATA.places || []).map(([x, y, p, name], i) => ({ i, ll: [x, y], p, name }));
+  PL = (DATA.places || []).map(([x, y, p, name, lab], i) => ({ i, ll: [x, y], p, name, lab: lab || name }));
   ALL.forEach(o => BY_ID[o.id] = o);
   BY_SLUG.away = AWAY;
   for (const k in LISTS) BY_SLUG[k] = { type: 'list', name: k };
@@ -880,18 +880,23 @@ function placeLayers() {
     'text-field': ['to-string', ['get', 'n']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], DOTZ, 9.5, 15, 11.5],
     'text-allow-overlap': true, 'text-ignore-placement': true }, paint: {
     'text-color': ['case', approx, '#1C1C1E', '#FFFFFF'], 'text-opacity': fade } });
-  // a dot's name, and on a second line its best saving (88折) in the tag colour
-  const label = ['case', ['!=', ['get', 'best'], ''], ['format', ['get', 'name'], {}, '\n', {}, ['get', 'best'], { 'text-color': ['get', 'tc'], 'font-scale': 0.95 }], ['get', 'name']];
+  // Merchant names are set apart from street names: in their category's colour, larger, with a wide white halo,
+  // and the saving on the last line. Street names are toned down to grey so the two never read alike.
+  for (const id of ['highway-name-path', 'highway-name-minor', 'highway-name-major']) if (map.getLayer(id)) map.setPaintProperty(id, 'text-color', '#9A9AA0');
+  const label = ['case', ['!=', ['get', 'best'], ''], ['format', ['get', 'lab'], {}, '\n', {}, ['get', 'best'], { 'font-scale': 0.9 }], ['get', 'lab']];
   const name = (minzoom, filter, size) => ({ type: 'symbol', source: 'pl', minzoom, filter, layout: {
     'text-field': label, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'text-max-width': 7,
     'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['case', big, 1.2, 0.85], 'text-justify': 'auto',
     'symbol-sort-key': ['-', 0, ['get', 'n']], 'text-padding': 3 }, paint: {
-    'text-color': '#1C1C1E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6 } });
+    'text-color': ['get', 'tc'], 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.2, 'text-halo-blur': 0.3 } });
   // Names: venues and places with several offers as soon as their dots show; single shops at street level.
   const named = ['any', big, ['==', ['get', 'p'], 'v']], plain = ['all', ['!', on], ['!', tapped]];
   map.addLayer({ id: 'pl-name-lo', ...name(11, ['all', named, plain, ['==', ['get', 'lo'], 1]], 11.5), maxzoom: DOTZ });
-  map.addLayer({ id: 'pl-name-mid', ...name(DOTZ, ['all', named, plain], 11.5), maxzoom: 14.6 });
-  map.addLayer({ id: 'pl-name', ...name(14.6, plain, 12) });
+  map.addLayer({ id: 'pl-name-mid', ...name(DOTZ, ['all', named, plain], 12), maxzoom: 14.6 });
+  map.addLayer({ id: 'pl-name', ...name(14.6, plain, 13), maxzoom: 16.2 });
+  // close in, every shop is named, even where names would touch
+  const all = name(16.2, plain, 13.5); all.layout['text-allow-overlap'] = true; all.layout['text-variable-anchor'] = ['top', 'bottom', 'right', 'left', 'top-right', 'top-left', 'bottom-right', 'bottom-left'];
+  map.addLayer({ id: 'pl-name-all', ...all });
   map.addLayer({ id: 'pl-on', ...name(0, ['any', on, tapped], 13) }); // the opened offer's places are named at any zoom
   updatePlaces();
 }
@@ -909,7 +914,7 @@ function updatePlaces() {
   map.getSource('pl').setData({ type: 'FeatureCollection', features: Object.keys(n).map(k => {
     const p = PL[k], i = p.i, ks = kc[k] || { o: 1 }, kk = Object.keys(ks).sort((a, b) => ks[b] - ks[a] || (a === 'o') - (b === 'o'))[0];
     return { type: 'Feature', geometry: { type: 'Point', coordinates: p.ll }, properties: {
-      i, n: n[k], p: p.p, name: p.name, c: KCOL[kk][0], tc: KCOL[kk][1], best: best[k] && !WEAK.test(best[k].t) ? (n[k] > 1 && best[k].p != null && !/^低至/.test(best[k].t) && /折$/.test(best[k].t) ? '低至' : '') + best[k].t : '', in: inn[k] ? 1 : 0, lo: MS() && MS().type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
+      i, n: n[k], p: p.p, name: p.name, lab: p.lab, c: KCOL[kk][0], tc: KCOL[kk][1], best: best[k] && !WEAK.test(best[k].t) ? (n[k] > 1 && best[k].p != null && !/^低至/.test(best[k].t) && /折$/.test(best[k].t) ? '低至' : '') + best[k].t : '', in: inn[k] ? 1 : 0, lo: MS() && MS().type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
   }) });
 }
 function placeDistricts() { PL.forEach(p => p.d = districtAt(p.ll[0], p.ll[1])); }

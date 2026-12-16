@@ -194,9 +194,11 @@ def spot_out(s_):
     elif len(shops) == 1: name = shops[0]
     else:
         bld = next((w for _, q, w in m if q == 'b' and not re.search(r'\d號$', w)), '')
-        name = bld or (shops[0] + ' 等' if shops else '')
-    name = re.sub(r'\s*[（(][^）)]*[）)]$', '', name)  # 美景花園 (第一座 美麗閣) -> 美景花園
-    return [round(s_['ll'][0], 6), round(s_['ll'][1], 6), p, name]
+        name = bld or (f'{shops[0]}（{len(shops)} 間）' if shops else '')
+    name = re.sub(r'\s*[（(][^）)]*[）)]$', '', name) if not name.endswith('間）') else name  # 美景花園 (第一座 美麗閣) -> 美景花園
+    # on the map every shop at a building is named, one per line (a resort keeps its own name: it has dozens)
+    lab = '\n'.join(shops[:3]) + (f'\n+{len(shops) - 3} 間' if len(shops) > 3 else '') if p != 'v' and len(shops) > 1 else name
+    return [round(s_['ll'][0], 6), round(s_['ll'][1], 6), p, name, lab]
 
 rows = []
 for d in D:
