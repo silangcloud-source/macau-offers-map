@@ -151,7 +151,11 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .mk{--ph:30px}.pin{--ph:26px}
 .pill,.pin .dot{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:grid;place-items:center;font-weight:600;line-height:1;
   background:var(--ink);color:#fff;border:2px solid #fff;transition:transform .25s var(--spring)}
-.pill{height:30px;min-width:30px;padding:0 10px;border-radius:15px;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.16)}
+.pill{height:30px;min-width:30px;padding:0 10px;border-radius:15px;font-size:15px;box-shadow:0 1px 2px rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.16);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.pill b{font-weight:700}
+.pill .nm{font-size:13px;font-weight:600;opacity:.82}
+.mk.nl .pill .nm{display:none}
+.mk[aria-pressed=true] .pill .nm{opacity:1}
 .pin .dot{height:26px;min-width:26px;padding:0 7px;border-radius:13px;font-size:12px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .pill::after,.pin .dot::after{content:"";position:absolute;inset:-9px}
 .mk:active .pill,.pin:active .dot{transform:translate(-50%,-50%) scale(.92)}
@@ -167,7 +171,7 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .pin.lft .lb{left:auto;right:calc(var(--pw) / 2 + 4px);top:0;transform:translateY(-50%);align-items:flex-end}
 .pin.up .lb{top:auto;bottom:calc(var(--ph) / 2 + 1px)}
 .nl .lb{visibility:hidden}
-.me{width:18px;height:18px;border-radius:9px;background:var(--tint);border:3px solid #fff;box-shadow:0 0 0 7px rgba(255,159,10,.22),0 1px 4px rgba(0,0,0,.3)}
+.me{width:18px;height:18px;border-radius:9px;background:#0A84FF;border:3px solid #fff;box-shadow:0 0 0 7px rgba(10,132,255,.2),0 1px 4px rgba(0,0,0,.3)} /* blue: the visitor, never an offer */
 
 /* list extras */
 .more{display:block;width:100%;min-height:48px;font-size:15px;font-weight:600;color:var(--tint-t);background:linear-gradient(var(--sep),var(--sep)) no-repeat 80px 0/100% .5px}
@@ -222,3 +226,16 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .sxh h3{margin:0;font-size:20px;font-weight:700;letter-spacing:-.02em}
 .sxh button{display:flex;align-items:center;gap:2px;min-height:32px;font-size:15px;font-weight:600;color:var(--tint-t)}
 .vg[open]>summary,.vg .gb{background:#FAFAF8}
+
+/* 列出這一帶: appears after the visitor moves the map close in */
+#here{position:fixed;left:50%;top:calc(70px + var(--st));transform:translateX(-50%);z-index:6;height:38px;padding:0 16px 0 13px;border-radius:19px;
+  display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--tint-t);white-space:nowrap;animation:drop .3s var(--spring) both}
+#here:active{transform:translateX(-50%) scale(.96)}
+/* 附近還有, under an opened offer */
+.near{margin-top:4px;border-top:.5px solid var(--sep);padding-top:10px}
+.near>p{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--sub)}
+.nr{display:flex;align-items:center;gap:10px;width:100%;padding:6px 0;text-align:left;color:var(--ink)}
+.nr .tag{width:46px;min-height:38px;align-self:center;margin:0}
+.nr .tag b{font-size:16px}.nr .tag.m b{font-size:13px}.nr .tag.s b{font-size:11.5px}
+.nr .tt{font-size:15px}
+.mt .km{flex:none;font-weight:600;color:#0A6CD6}

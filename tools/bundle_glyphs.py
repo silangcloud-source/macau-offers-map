@@ -28,9 +28,9 @@ for root, _, files in os.walk(os.path.join(ROOT, 'map', 'tiles')):
         need.update(ch for ch in b.decode('utf-8', 'ignore') if cjk(ch))
 texts = []
 offers = json.load(open(os.path.join(ROOT, 'data', 'offers.json'), encoding='utf-8'))
-texts += [p[3] for p in offers.get('places', [])]
+texts += [p[3] for p in offers.get('places', [])] + ['低至']
 for r in csv.DictReader(open(os.path.join(ROOT, 'source', 'offers.csv'), encoding='utf-8-sig')):
-    texts += [r.get('活動名', ''), r.get('地點／地址', '')]
+    texts += [r.get('活動名', ''), r.get('地點／地址', ''), r.get('一句話簡介', '')]  # summaries: dot labels show their saving (88折, 滿100減20)
 pl = os.path.join(ROOT, 'source', 'places.csv')
 if os.path.exists(pl):
     texts += [r.get('依據', '') for r in csv.DictReader(open(pl, encoding='utf-8-sig'))]
