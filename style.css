@@ -325,3 +325,20 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .hct .cap{max-width:96px}
 .nr .kic{width:30px;height:30px}
 .empty .tile{background:var(--tile);color:var(--glyph)}
+
+/* the list steps aside completely while a place's cards float over the map */
+#sheet{transition:transform .4s var(--spring)}
+body[data-strip] #sheet{animation:none;transform:translateY(calc(100% + 12px));pointer-events:none}
+body[data-strip] #legend{display:none}
+#strip{bottom:calc(var(--sh) + 26px)}
+#strip .hc>span:not(.hct){display:none}
+#strip .hc{min-height:0;padding-bottom:12px}
+.bt{justify-content:center}
+.ob{padding-top:2px}
+/* filters: a panel under the chips, no dimmed screen */
+#fpanel{margin-top:2px;padding:6px 14px 14px;border-radius:18px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.12),0 10px 30px rgba(0,0,0,.16);max-height:calc(100dvh - var(--tb,112px) - 40px);overflow:auto;animation:drop .25s var(--spring) both}
+#fpanel h3{margin:12px 2px 6px;font-size:13px;font-weight:600;color:var(--sub)}
+#fpanel .chip{height:34px;padding:0 13px;box-shadow:inset 0 0 0 1px var(--sep)}
+#fpanel .chip[aria-pressed=true]{box-shadow:none}
+#fpanel .foot{margin-top:16px}
+#fpanel .foot button{margin:0;min-height:44px}

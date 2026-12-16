@@ -112,7 +112,7 @@ function renderHeader() {
     const L0 = isList(S.sel) && LISTS[S.sel.name];
     const n = L0 ? L0.name : S.sel.name, en = L0 ? L0.en : isAway(S.sel) ? 'Outside Macau' : S.sel.type === 'area' ? AREA[n].en : DIST[n].en;
     const list = ALL.filter(o => inSel(o) && passF(o)), free = list.filter(o => o.el !== 'boc').length;
-    $('#b-sel').innerHTML = `<button class="bk" type="button" data-act="close" aria-label="返回全澳">${ic('chevron-left', 22, 2.6)}</button><div class="bt"><b>${esc(n)}</b><span>${esc(en)} · ${list.length} 項${PREF === 'other' && free < list.length ? (free ? `，${free} 項不限中銀卡` : '，都要用中銀卡') : ''}</span></div>`;
+    $('#b-sel').innerHTML = `<button class="bk" type="button" data-act="close" aria-label="返回全澳">${ic('chevron-left', 22, 2.6)}</button><div class="bt"><b>${esc(n)}</b></div>`;
   }
   renderSum();
   if (detent === 'peek') setDetent('peek', false);
@@ -149,7 +149,7 @@ function placeOf(o) {
   if (o.all) return '全澳';
   if (o.web) return '網上';
   if (o.resorts.length) return o.resorts[0];
-  if (S.sel && S.sel.type === 'district' && o.addr.length) return o.addr[0].replace(/^[^：:]{1,24}[：:]\s*/, '') + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '');
+  if (S.sel && S.sel.type === 'district' && o.addr.length) { const a = o.addr[0].replace(/^[^：:]{1,24}[：:]\s*/, '').trim(); if (a) return a + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : ''); }
   const d = o.d.map(x => DIST[x].short);
   return d.length ? d.slice(0, 2).join('、') + (d.length > 2 ? ' 等' : '') : '地點見官方頁';
 }
@@ -174,28 +174,24 @@ function tagHTML(o) {
   return `<span class="cap${WEAK.test(t) ? ' w' : ' k' + kOf(o)}${n >= 8 ? ' s' : n >= 6 ? ' m' : ''}" aria-label="${esc(t)}">${m ? `<small>低至</small>${esc(m[1])}` : esc(t)}</span>`;
 }
 const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length) ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>`
-  : o.e !== BATCH || o.x.length ? `<span class="when">至 ${fmt(o.e)}</span>` : '';
+  : '';
 const payBit = o => o.el !== 'boc' || !usable(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
 function metaHTML(o, place) {
   const w = whenHTML(o), d = S.me && o.pl.length && S.sel && !isColl(S.sel) ? far(o, S.me) : 1e9;
+  if (!place) return (d < 5000 ? `<span class="km">${distText(d)}</span>` : '') + payBit(o).replace('<span class="dot">·</span>', '') + (w ? `<span class="dot">·</span>${w}` : '');
   return `${ic('map-pin', 12, 2.4)}${d < 5000 ? `<span class="km">${distText(d)}</span><span class="dot">·</span>` : ''}<span class="pl">${esc(place)}</span>${payBit(o)}${w ? `<span class="dot">·</span>${w}` : ''}`;
 }
 // the summary line, when it says more than the tag (單點餐牌88折 says 單點餐牌; 8折優惠 says nothing more)
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
 function offerHTML(o, inVenue) {
-  const eb = [o.x.length ? where(o) : '', inVenue ? '' : o.v, ''].filter(Boolean).join(' · ');
+  const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
-  const approx = o.pl.length && o.pl.every(i => PL[i].p === 's') ? '<small class="approx">地圖上只標到街道，位置約略</small>' : '';
-  const also = (o.more || []).filter(u => /^https?:/.test(u));
-  const sub = !inVenue && adds(o);
+  const sub = false; // the condition is in the opened offer
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
 <div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
-<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}${approx}</dd><dt>付款</dt><dd>${esc(o.pay)}${usable(o) ? '' : '<small class="approx">你選了「沒有中銀卡」：這項要用中銀的銀聯卡或二維碼</small>'}</dd></dl>
-<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a>
-<span class="dom">將前往 ${esc(host(o.url))}</span>
-${also.length ? `<div class="also">其他官方頁：${also.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))}</a>`).join('')}</div>` : ''}
-<div class="nb"></div></div></details>`;
+<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
+<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
 
 const CHUNK = 12;
@@ -226,7 +222,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="sb">${esc(o.b)}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
@@ -243,10 +239,8 @@ function batchLine(items) {
 }
 function payCard() {
   if (PREF === 'all') return '';
-  if (PREF) return `<p class="prefline">${ic('credit-card', 14, 2.2)}<span>按「${PREF === 'boc' ? '有中銀卡' : '沒有中銀卡'}」排列</span><button type="button" data-act="pref-reset">更改</button></p>`;
-  const loc = ALL.filter(o => !o.x.length), boc = loc.filter(o => o.el === 'boc').length;
-  return `<div class="card pay"><b>你有中國銀行澳門的銀聯卡嗎？</b><span>${loc.length} 項中有 ${boc} 項要用中銀卡或二維碼，用不了的會排在後面</span>
-<div class="opts"><button type="button" data-pref="boc">有</button><button type="button" data-pref="other">沒有</button><button type="button" data-pref="all">都看看</button></div></div>`;
+  if (PREF) return '';
+  return `<div class="card pay"><b>你有中國銀行澳門的銀聯卡嗎？</b><div class="opts"><button type="button" data-pref="boc">有</button><button type="button" data-pref="other">沒有</button><button type="button" data-pref="all">都看看</button></div></div>`;
 }
 function section(k, l) {
   const top = arrange(l).slice(0, 3);
@@ -303,7 +297,7 @@ function bySections(rest) {
   }).join('');
 }
 function footHTML() {
-  return `<p class="note">已按手機日期隱藏已結束的優惠 · 同一優惠可屬多個片區或分組 · 資料更新 ${fmt(DATA.updated)}<br>內容以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
+  return `<p class="note">以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
 }
 
 function renderList() {
@@ -334,7 +328,7 @@ function renderList() {
     if (items.length) {
       const q0 = t[0];
       items.sort((a, b) => (norm(b.n + b.v).includes(q0) - norm(a.n + a.v).includes(q0)) || byValue(a, b));
-      h += `<p class="lh"${sug.length ? ' style="margin-top:18px"' : ''}>優惠 · ${items.length} 項</p><div class="card">` + group('q', 'search', '搜尋結果', arrange(items), true) + `</div>`;
+      h += `<div class="card"${sug.length ? ' style="margin-top:16px"' : ''}>` + group('q', 'search', '搜尋結果', arrange(items), true) + `</div>`;
     }
     L.innerHTML = h + footHTML();
     L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
@@ -350,7 +344,7 @@ function renderList() {
     return;
   }
   if (isAway(S.sel)) {
-    h += `<p class="lh">在內地、香港或海外使用 · 不在地圖上標示</p><div class="card">`;
+    h += `<div class="card">`;
     for (const [g, icon] of AWAY_G) { const l = items.filter(o => (o.g || '其他') === g).sort(byValue); if (l.length) h += group('x' + AWAY_G.findIndex(a => a[0] === g), icon, g, l, true); }
     L.innerHTML = h + `</div>` + footHTML();
     L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
@@ -360,13 +354,12 @@ function renderList() {
   else if (isList(S.sel)) {
     const L0 = LISTS[S.sel.name];
     items.sort(S.sel.name === 'soon' ? (a, b) => usable(b) - usable(a) || byEnd(a, b) : byValue);
-    h += (L0.note ? `<p class="lh">${L0.note}</p>` : '') + `<div class="card">` + group('main', 'list', '', arrange(items), true) + `</div>`;
+    h += `<div class="card">` + group('main', 'list', '', arrange(items), true) + `</div>`;
   } else {
     // a place or district: what ends soon first, then everything by how much it saves (no split by who runs the offer)
     // near the visitor or the spot they listed, the closest come first; otherwise the biggest saving
     const ref = S.near ? S.near.c : S.byMe && S.me ? S.me : null, order = ref ? (a, b) => usable(b) - usable(a) || far(a, ref) - far(b, ref) || byValue(a, b) : byValue;
     const soon = items.filter(LISTS.soon.test).sort(byEnd), rest = items.filter(o => !LISTS.soon.test(o)).sort(order);
-    if (ref) h += `<p class="lh">${S.near ? `地圖上這一帶 ${items.length} 項，由近到遠` : '按離你的距離排列'}</p>`;
     if (soon.length) h += `<div class="card">` + group('soon', 'clock', '快將結束', arrange(soon), true, true) + `</div>`;
     if (rest.length) h += bySections(rest);
     if (S.sel && !narrowed()) h += allMacauCard();
@@ -403,7 +396,6 @@ list.addEventListener('toggle', e => {
   if (d.classList.contains('offer')) {
     list.querySelectorAll('details.offer[open]').forEach(x => { if (x !== d) x.open = false; });
     showOffer(BY_ID[d.dataset.id]);
-    const nb = d.querySelector('.nb'); if (nb && !nb.dataset.done) { nb.innerHTML = nearHTML(BY_ID[d.dataset.id]); nb.dataset.done = 1; }
     requestAnimationFrame(() => {
       const r = d.getBoundingClientRect(), Lr = list.getBoundingClientRect();
       if (r.bottom > Lr.bottom - 8) list.scrollBy({ top: Math.min(r.bottom - Lr.bottom + 16, r.top - Lr.top - 8), behavior: REDUCED ? 'auto' : 'smooth' });
@@ -452,7 +444,11 @@ function openFromStrip(key) {
 }
 function renderStrip() {
   const st = $('#strip'), on = S.place !== null && detent === 'peek' && !S.q.trim();
-  if (!on) { st.hidden = true; st.innerHTML = ''; return; }
+  if (!on) {
+    if (document.body.dataset.strip) { delete document.body.dataset.strip; document.documentElement.style.setProperty('--sh', heights()[detent] + 'px'); }
+    st.hidden = true; st.innerHTML = ''; return;
+  }
+  document.body.dataset.strip = '1'; document.documentElement.style.setProperty('--sh', safe().b + 'px');
   const key = S.place + '|' + S.cat + '|' + PREF;
   if (st.dataset.k !== key || !st.innerHTML) {
     st.innerHTML = arrange(scopeBase().filter(passCat).sort(byValue)).map(hcHTML).join('');
@@ -465,7 +461,7 @@ const stripOn = () => !$('#strip').hidden;
 function setPref(v) {
   PREF = v; try { v ? localStorage.setItem(PREF_KEY, v) : localStorage.removeItem(PREF_KEY); } catch (e) {}
   const y = list.scrollTop; render(); list.scrollTop = y;
-  if (!dlg.hidden && draft) drawFilters();
+  drawFilters();
 }
 
 /* ---------- search ---------- */
@@ -488,7 +484,7 @@ document.body.append(probe);
 const safe = () => { const cs = getComputedStyle(probe); return { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 }; };
 // the bottom of the search bar and the category chips: the map's usable top edge
 const topInset = () => Math.round($('#top').getBoundingClientRect().bottom) + 6;
-const sheetTopY = () => innerHeight - heights()[detent] - (stripOn() ? $('#strip').offsetHeight + 30 : 0);
+const sheetTopY = () => stripOn() ? innerHeight - safe().b - $('#strip').offsetHeight - 24 : innerHeight - heights()[detent];
 function syncTop() { document.documentElement.style.setProperty('--tb', topInset() + 'px'); }
 function heights() {
   const H = innerHeight, s = safe();
@@ -1038,27 +1034,36 @@ addEventListener('keydown', e => {
 });
 const xBtn = `<button class="x" type="button" data-close aria-label="關閉"><span>${ic('x', 16, 2.6)}</span></button>`;
 
-let draft = null;
+let draft = null; // kept for the old dialog wiring; the panel applies at once
+const fp = document.createElement('div');
+fp.id = 'fpanel'; fp.hidden = true; fp.setAttribute('role', 'dialog'); fp.setAttribute('aria-label', '篩選');
+$('#top').append(fp);
 function openFilters() {
-  draft = { src: S.src, orgs: new Set(S.orgs), pay: S.pay };
-  openDlg(`<header><h2 id="dt">篩選</h2>${xBtn}</header><div id="fbody"></div>`);
-  drawFilters();
+  if (!fp.hidden) { closeFilters(); return; }
+  fp.hidden = false; drawFilters();
 }
+function closeFilters() { fp.hidden = true; fp.innerHTML = ''; }
+document.addEventListener('pointerdown', e => { if (!fp.hidden && !e.target.closest('#fpanel,[data-act=filters]')) closeFilters(); }, true);
 function drawFilters() {
+  if (fp.hidden) return;
   const scope = ALL.filter(o => (narrowed() ? inPlace(o) : (!S.sel && S.q.trim()) || inSel(o)) && matchQ(o) && passCat(o)); // what the list shows, before the filters
-  const orgs = [...new Set(ALL.map(o => o.org))].map(g => [g, scope.filter(o => o.org === g && passF(o, { ...draft, orgs: new Set() })).length])
-    .sort((a, b) => b[1] - a[1]);
-  const n = scope.filter(o => passF(o, draft)).length;
-  const seg = (k, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-f="${k}" data-v="${v}" aria-pressed="${draft[k] === v}">${l}</button>`).join('')}</div>`;
-  const mine = [['all', '都看看'], ['boc', '有中銀卡'], ['other', '沒有中銀卡']].map(([v, l]) => `<button type="button" data-pref="${v}" aria-pressed="${(PREF || 'all') === v}">${l}</button>`).join('');
-  $('#fbody').innerHTML = `
-<h3>你有中國銀行澳門的銀聯卡嗎？</h3><div class="seg" role="group">${mine}</div>
-<h3>來源</h3>${seg('src', [['all', '全部'], ['up', '銀聯活動'], ['bank', '銀行優惠']])}
-<h3>發起機構</h3><div class="wrap">${orgs.map(([g, c]) => `<button class="chip" type="button" data-f="orgs" data-v="${esc(g)}" aria-pressed="${draft.orgs.has(g)}">${esc(g)} <small>${c}</small></button>`).join('')}</div>
-<h3>付款方式</h3>${seg('pay', [['all', '全部'], ['qr', '二維碼'], ['card', '實體卡']])}
-<p class="small" style="margin-top:12px">不選發起機構即顯示全部。</p>
-<div class="foot"><button class="sec" type="button" data-f="reset">重設</button><button class="pri" type="button" data-f="apply">${n ? `顯示 ${n} 項` : '沒有符合的優惠'}</button></div>`;
+  const orgs = [...new Set(ALL.map(o => o.org))].filter(g => S.orgs.has(g) || scope.some(o => o.org === g && passF(o, { ...S, orgs: new Set() })));
+  const n = scope.filter(o => passF(o)).length;
+  const seg = (k, opts, cur, attr = 'data-f') => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" ${attr}="${attr === 'data-f' ? k : v}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
+  fp.innerHTML = `<h3>你有中銀澳門的銀聯卡嗎</h3>${seg('pref', [['all', '都看看'], ['boc', '有'], ['other', '沒有']], PREF || 'all', 'data-pref')}
+<h3>付款</h3>${seg('pay', [['all', '全部'], ['qr', '二維碼'], ['card', '實體卡']], S.pay)}
+${orgs.length > 1 ? `<h3>銀行／機構</h3><div class="wrap">${orgs.map(g => `<button class="chip" type="button" data-f="orgs" data-v="${esc(g)}" aria-pressed="${S.orgs.has(g)}">${esc(g)}</button>`).join('')}</div>` : ''}
+<div class="foot">${filtersOn() || PREF ? '<button class="sec" type="button" data-f="reset">重設</button>' : ''}<button class="pri" type="button" data-f="done">${n ? `看 ${n} 項` : '沒有符合的優惠'}</button></div>`;
 }
+fp.addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  const f = b.dataset.f, v = b.dataset.v;
+  if (f === 'done') { closeFilters(); return; }
+  if (f === 'pay') S.pay = v;
+  else if (f === 'orgs') S.orgs.has(v) ? S.orgs.delete(v) : S.orgs.add(v);
+  else if (f === 'reset') { S.src = 'all'; S.orgs.clear(); S.pay = 'all'; setPref(''); }
+  render(); list.scrollTop = 0; drawFilters();
+});
 dlg.addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b || !draft) return;
   const f = b.dataset.f, v = b.dataset.v;
