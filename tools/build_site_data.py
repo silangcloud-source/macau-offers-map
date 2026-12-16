@@ -3,7 +3,7 @@ Usage, from the repository folder: python tools/build_site_data.py [offers.csv] 
 Checks every row first and stops, changing nothing, if any row has a problem.
 Writes data/offers.json, data/geo.json and icons.js. Offers outside their dates are kept; the page hides them by the phone's date.
 Map positions come from source/places.csv (made by tools/geocode.py); an address missing there is listed but has no map dot."""
-import csv, datetime, json, math, re, sys, os
+import collections, csv, datetime, json, math, re, sys, os
 from shapely.geometry import shape, mapping, box, LineString, Polygon
 from shapely.ops import unary_union, polylabel
 
@@ -102,6 +102,8 @@ def away_group(s):  # (group in the 澳門以外 section, icon)
     if re.search(r'貴賓室|保險', s): return '其他', 'plane'
     return '境外消費', 'fuel' if '加油' in s else ''
 def kind_of(s):  # (category chip, icon)
+    if re.search(r'藥房|藥行|藥業|醫院|醫療|體檢|牙科|診所', s): return '娛樂' if re.search(r'美容|美肌|抗衰', s) and not re.search(r'藥', s) else '購物', 'sparkles' if re.search(r'醫|體檢', s) else 'shopping-bag'
+    if re.search(r'百貨|八佰伴|超市|超級市場|商場券|券包', s): return '購物', 'shopping-bag'
     if re.search(r'乘車|公巴|巴士|的士|機票|航空|船票', s): return '出行', 'bus-front'
     if re.search(r'住宿|酒店套票|客房', s): return '出行', 'bed-double'
     if re.search(r'門票|樂園|劇|表演|演出|戲院|電影|影滙之星|蒲點|躍薈', s): return '娛樂', 'ticket'
@@ -124,6 +126,47 @@ def merchant_of(a):
 def venue_name(n):
     m = re.sub(r'^澳門', '', n); m = re.sub(r'\s*[（(][^）)]*[）)]$', '', m); m = re.sub(r'(綜合度假村|娛樂場|酒店|購物廊)$', '', m)
     return m if len(m) >= 2 else n
+CAT_NAMES = {'美食': 'utensils', '購物': 'shopping-bag', '娛樂': 'ticket', '出行': 'bus-front', '其他': 'credit-card'}  # optional 「類型」 column overrides the guess
+CN = dict(zip('一二三四五六七八九', '123456789'))
+def tag_of(s, name=''):
+    """A short label for what the offer gives (88折, 滿100減20, 送100券...) and, where it can be compared, the most it saves in %."""
+    if '抽獎' in name: return '抽獎', None
+    t = re.sub(r'(MOP|澳門元|HK\$|HKD|港幣|CNY|人民幣|RMB|\$)\s*', '', s).replace(',', '')
+    m = re.search(r'買([一二三四五])送([一二])', t)
+    if m: return m.group(0), None
+    m = re.search(r'(低至)?\s*(\d{1,2}(?:\.\d)?|[一二三四五六七八九])\s*折', t)
+    if m:
+        n = CN.get(m.group(2), m.group(2)); v = float(n); v = v / 10 if v >= 10 else v
+        return (m.group(1) or '') + f'{n}折', round(100 - v * 10)
+    m = re.search(r'滿\s*(\d+)\D{0,5}?減\s*(\d+)', t)
+    if m:
+        a, b = int(m.group(1)), int(m.group(2)); return f'滿{a}減{b}', round(100 * b / a)
+    if '隨機' in t and '減' in t: return '隨機立減', None
+    m = re.search(r'減\s*(\d+)', t) or re.search(r'(\d+)\s*立減', t)
+    if m: return f'減{m.group(1)}', None
+    m = re.search(r'回贈\D{0,6}?(\d+)', t) or re.search(r'(\d+)\D{0,4}回贈', t)
+    if m: return ('回贈' if '最高' in t else f'回贈{m.group(1)}'), None
+    if '回贈' in t: return '回贈', None
+    m = re.search(r'(\d+)\D{0,3}(?:餐飲)?(?:消費|現金|購物)?(?:券|禮券)', t)
+    if m and re.search(r'送|享|獲|贈|領', t):
+        th = re.search(r'滿\s*(\d+)', t)
+        return f'送{m.group(1)}券', (round(100 * int(m.group(1)) / int(th.group(1))) if th and int(th.group(1)) > int(m.group(1)) else None)
+    if re.search(r'券', t): return '送券', None
+    if '抽獎' in t: return '抽獎', None
+    if '迎新' in t: return '迎新禮', None
+    if '獎賞' in t: return '獎賞', None
+    if re.search(r'免(費|佣|工費|手續費)', t): return '免費', None
+    if re.search(r'送|贈|獲享', t): return '送禮', None
+    if re.search(r'特價|優惠價|套餐', t): return '優惠價', None
+    return '優惠', None
+def pay_of(p):
+    """Who can pay this way: boc (needs Bank of China Macau), bank (another named bank's card) or any (any UnionPay card); and a short label."""
+    if '中銀' in p:
+        return 'boc', '中銀二維碼或卡' if '二維碼' in p and '卡' in p.replace('二維碼', '') and '用銀聯二維碼' not in p else '中銀卡' if '二維碼' not in p else '中銀二維碼'
+    if re.search(r'大豐|豐付寶', p): return 'bank', '新申請大豐卡' if '新申請' in p else '大豐銀聯卡'
+    if re.search(r'BNU|大西洋', p): return 'bank', '大西洋銀聯卡'
+    if '乘車碼' in p: return 'any', '銀聯乘車碼'
+    return 'any', '任何銀聯卡'
 SPOTS, NOPLACE = [], set()
 def spot(a):
     if a not in PL:
@@ -159,7 +202,13 @@ for d in D:
         dist = [DFIX.get(x, x) for x in str(d['片區'] or '').split('、') if x]
         addr = str(d['地點／地址'] or '').strip()
         hay = ' '.join([str(d['活動名']), addr, summ])
-        cat, icon = kind_of(hay if not re.search(r'行$', name) else hay + ' 行')
+        # what the shop is comes from its name and the offer; addresses only as a last resort (菜園, 大樓 and 套餐 misled it)
+        if d.get('類型') in CAT_NAMES: cat, icon = d['類型'], CAT_NAMES[d['類型']]
+        else:
+            cat, icon = kind_of(' '.join([str(d['活動名']), summ]) + (' 行' if re.search(r'行$', name) else ''))
+            if cat == '其他': cat, icon = kind_of(hay)
+        tag, pct = tag_of(summ, str(d['活動名']))
+        el, pt = pay_of(str(d['適用方式']))
         if '全澳' in dist and '二維碼' in str(d['適用方式']): icon = 'qr-code'
         if '綫上' in dist or '網上' in str(d['適用方式']): icon = 'globe'
         resorts = [n for n, keys in RESORTS if any(k in hay for k in keys)] if '路氹城' in dist else []
@@ -176,7 +225,14 @@ for d in D:
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
+            't': tag, 'p': pct, 'el': el, 'pt': pt,
         })
+# one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
+VG = collections.defaultdict(list)
+for r in rows:
+    if r['v'] and not r['x']: VG[(r['v'], r['b'], r['pay'], r['e'])].append(r)
+for i, g in enumerate(x for x in VG.values() if len(x) >= 3):
+    for r in g: r['vg'] = i
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
@@ -197,3 +253,6 @@ cot = [r for r in rows if '路氹城' in r['d']]
 print('cotai', len(cot), collections.Counter(x for r in cot for x in (r['resorts'] or ['（無）'])))
 print('no-resort sample', [r['n'] for r in cot if not r['resorts']][:12])
 print('其他 sample', [r['n'] for r in rows if r['cat'] == '其他'][:20])
+print('tags', collections.Counter(re.sub(r'\d+', 'N', r['t']) for r in rows).most_common(), '| comparable', sum(r['p'] is not None for r in rows))
+print('pay', collections.Counter((r['el'], r['pt']) for r in rows).most_common())
+print('venue cards', len({r['vg'] for r in rows if 'vg' in r}), 'holding', sum('vg' in r for r in rows), 'offers')
