@@ -71,10 +71,20 @@ const nameOf = sel => sel.name;
 const slug = s => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------- boot ---------- */
+// Venue photos (Wikimedia Commons, freely licensed; credits in 關於本網站). A shop inside a resort shows the
+// resort's photo labelled with the resort's name, so the photo says where it is, not what the shop looks like.
+let PHOTOS = {};
+const ALIAS = { 倫敦人: '澳門倫敦人', 巴黎人: '澳門巴黎人', 葡京人: '澳門葡京人', 新葡京: '新葡京酒店', 金沙: '澳門金沙' };
+const photoKey = x => { const o = x.members ? x.members[0] : x; return [o.v, ALIAS[o.v], o.resorts[0], ALIAS[o.resorts[0]]].find(k => k && PHOTOS[k]); };
+const photoHTML = (x, cls) => {
+  const k = photoKey(x); if (!k) return '';
+  const img = `<img src="${esc(PHOTOS[k].src)}" alt="" loading="lazy" decoding="async">`;
+  return cls === 'vph' ? img.replace('<img', '<img class="vph"') : `<span class="hph">${img}<em>${esc(k.replace(/^澳門(?=..)/, '').replace(/酒店$/, ''))}</em></span>`;
+};
 async function getJSON(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
 async function boot() {
   setDetent('half', false);
-  try { [DATA, GEO] = await Promise.all([getJSON('data/offers.json'), getJSON('data/geo.json')]); }
+  try { [DATA, GEO] = await Promise.all([getJSON('data/offers.json'), getJSON('data/geo.json')]); PHOTOS = await getJSON('data/photos.json').catch(() => ({})); }
   catch (e) { console.warn(e); renderFatal(); return; }
   for (const f of GEO.districts.features) { DIST[f.properties.name] = f.properties; BY_SLUG[slug(f.properties.en)] = { type: 'district', name: f.properties.name }; }
   for (const a of GEO.areas) { AREA[a.name] = a; a.districts.forEach(d => AREA_OF[d] = a.name); if (a.districts.length > 1) BY_SLUG[slug(a.en)] = { type: 'area', name: a.name }; }
@@ -222,7 +232,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${photoHTML(g, 'vph') || iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
@@ -262,7 +272,8 @@ function hcHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  const ph = photoHTML(x, 'hph');
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
@@ -270,7 +281,8 @@ function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const cond = o.b && norm(o.b) !== norm(o.n) ? o.b : '';
-  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
+  const ph = photoHTML(x, 'hph');
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
 <div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span><a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
@@ -1095,6 +1107,8 @@ function openAbout() {
 <p>不設帳戶、不放廣告、不收集個人資料。「你有中國銀行澳門的銀聯卡嗎」的選擇只存在你手機的瀏覽器裡，用來排列優惠，不會傳送出去。「我附近」只在你的手機上用位置判斷所在片區，不會傳送出去。地圖資料隨網站一併提供，看地圖時不會連到其他地圖服務；只有地圖程式庫從公共程式庫網站載入。</p>
 <h3>商標</h3>
 <p>文中提及的機構、商戶及酒店名稱只用作說明優惠所在，相關商標屬各自擁有人。</p>
+${Object.keys(PHOTOS).length ? `<h3>相片</h3>
+<p class="small">酒店及度假村相片來自 Wikimedia Commons，已縮小及裁切，按原授權使用（以相同方式分享的相片，裁切後版本亦以同一授權提供）：${Object.entries(PHOTOS).map(([v, p]) => `${esc(v)}：<a href="${esc(p.page)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>，${p.licenseUrl ? `<a href="${esc(p.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.license)}</a>` : esc(p.license)}`).join('；')}。</p>` : ''}
 <h3>地圖與圖示</h3>
 <p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>。</p>`);
 }

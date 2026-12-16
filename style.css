@@ -331,7 +331,7 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 body[data-strip] #sheet{animation:none;transform:translateY(calc(100% + 12px));pointer-events:none}
 body[data-strip] #legend{display:none}
 #strip{bottom:calc(var(--sh) + 26px)}
-#strip .hc>span:not(.hct){display:none}
+#strip .hc>span:not(.hct):not(.hph){display:none}
 #strip .hc{min-height:0;padding-bottom:12px}
 .bt{justify-content:center}
 .ob{padding-top:2px}
@@ -358,3 +358,12 @@ body[data-strip] #legend{display:none}
 .sc .hcm .pay.no{color:#B42318}
 .sc .hcm .dot{color:#C7C7CC}
 .hgo{margin-left:auto;display:inline-flex;align-items:center;gap:2px;min-height:30px;padding:0 10px;border-radius:15px;background:var(--tint);color:var(--ink);font-size:13px;font-weight:600;text-decoration:none}
+
+/* venue photos */
+.vph{flex:none;width:52px;height:52px;border-radius:12px;object-fit:cover;background:#E5E5EA}
+.hc.wp{padding-top:0;overflow:hidden}
+.hc .hph{position:relative;display:block;width:calc(100% + 20px);margin:0 -10px 8px;aspect-ratio:16/9;background:#E5E5EA}
+.hc .hph img{display:block;width:100%;height:100%;object-fit:cover}
+.hc .hph em{position:absolute;left:8px;bottom:7px;padding:2px 8px;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:12px;font-weight:600}
+#strip .hc.wp .hph{aspect-ratio:2/1}
+.hcs{align-items:flex-start}
