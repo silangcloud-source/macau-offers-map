@@ -226,6 +226,8 @@ for d in D:
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
             't': tag, 'p': pct, 'el': el, 'pt': pt,
+            # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better
+            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 else 0,
         })
 # one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
 VG = collections.defaultdict(list)

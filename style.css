@@ -367,3 +367,15 @@ body[data-strip] #legend{display:none}
 .hc .hph em{position:absolute;left:8px;bottom:7px;padding:2px 8px;border-radius:8px;background:rgba(0,0,0,.55);color:#fff;font-style:normal;font-size:12px;font-weight:600}
 #strip .hc.wp .hph{aspect-ratio:2/1}
 .hcs{align-items:flex-start}
+
+/* 全澳通用: its own blue, so it never reads as a category */
+.chip.wide{color:#0A5BC4;background:#EAF2FD;box-shadow:inset 0 0 0 1px #B9D3F5}
+.chip.wide small{color:#3B7BD6}
+.chip.wide[aria-pressed=true]{color:#fff;background:#0A66D6;box-shadow:none}
+.chip.wide[aria-pressed=true] small{color:rgba(255,255,255,.8)}
+.wideh{display:flex;align-items:center;gap:8px;margin:2px 4px 12px;padding:10px 12px;border-radius:12px;background:#EAF2FD;color:#0A4FA8;font-size:14px;font-weight:600;line-height:1.35}
+.wideh svg{flex:none}
+
+/* HOT: an unusually big offer */
+.hot{display:inline-block;margin-right:6px;padding:1px 6px 0;border-radius:6px;background:linear-gradient(135deg,#FF3B30,#FF7A00);color:#fff;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.04em;line-height:17px;vertical-align:2px}
+.sx.hr[data-hr=hot] h3{color:#E5341F}

@@ -50,6 +50,7 @@ let PREF = ''; try { PREF = localStorage.getItem(PREF_KEY) || ''; } catch (e) { 
 const usable = o => PREF !== 'other' || o.el !== 'boc';
 let BATCH = ''; // the end date most offers share: rows leave it out and one line says it instead
 const LISTS = {
+  hot: { name: 'HOT 大著數', en: 'Hot', test: o => !!o.hot, note: '' },
   best: { name: '折扣最多', en: 'Biggest savings', test: o => o.p != null, note: '按可換算的最大折扣排列，只供參考：滿減和送券按門檻計算，「低至」按最低折扣計算。' },
   free: { name: '不限中銀卡', en: 'No Bank of China card needed', test: o => o.el !== 'boc', note: '用任何銀聯卡，或中銀以外指定銀行的銀聯卡即可參加。' },
   soon: { name: '快將結束', en: 'Ending soon', test: o => o.left <= SOON && o.e !== BATCH, note: '' },
@@ -109,7 +110,7 @@ async function boot() {
 }
 
 /* ---------- rendering ---------- */
-function render() { renderHeader(); renderChips(); renderList(); renderStrip(); updateMarkers(); updatePlaces(); syncTop(); }
+function render() { if (S.cat === '全澳' && !wideOn()) S.cat = 'all'; renderHeader(); renderChips(); renderList(); renderStrip(); updateMarkers(); updatePlaces(); syncTop(); }
 
 // A tapped map dot narrows the list to that place, wherever it is; otherwise the list follows the selected area.
 // Searching from the start page looks everywhere, 澳門以外 included.
@@ -128,14 +129,15 @@ function renderHeader() {
   if (detent === 'peek') setDetent('peek', false);
 }
 function renderSum() {
-  const n = scopeBase().filter(passCat).length, cat = S.cat === 'all' ? '' : S.cat;
+  const wide = S.cat === '全澳', n = wide ? wideList().length : scopeBase().filter(passCat).length, cat = S.cat === 'all' ? '' : S.cat;
   let t;
   if (S.q.trim()) t = `搜尋「${esc(S.q.trim())}」`;
   else if (S.place !== null) t = esc(PL[S.place].name || '這個地點') + (cat ? ` · ${cat}` : '');
   else if (S.near) t = '地圖上這一帶' + (cat ? ` · ${cat}` : '');
   else if (!S.sel) t = cat ? `全澳 · ${cat}` : '可用銀聯付款的澳門優惠';
   else t = cat || '全部優惠';
-  $('#sum').innerHTML = `<b class="${cat ? 'k' + KEY[cat] : ''}">${t}</b><span>${n} 項</span>`;
+  if (wide) t = '全澳通用 · 這裡也可用';
+  $('#sum').innerHTML = `<b class="${cat && KEY[cat] ? 'k' + KEY[cat] : ''}">${t}</b><span>${n} 項</span>`;
 }
 
 function renderChips() {
@@ -145,6 +147,8 @@ function renderChips() {
   if (S.near) h += `<button class="chip" type="button" aria-pressed="true" data-act="near-clear" aria-label="取消只看這一帶">${ic('map-pin', 15, 2.2)}這一帶${ic('x', 14, 2.6)}</button>`;
   if (S.place !== null) { const n = PL[S.place].name || '此地點'; h += `<button class="chip" type="button" aria-pressed="true" data-act="place-clear" aria-label="取消只看${esc(n)}">${ic(PL[S.place].p === 'v' ? 'hotel' : 'map-pin', 15, 2.2)}${esc(n)}${ic('x', 14, 2.6)}</button>`; }
   h += `<button class="chip" type="button" data-cat="all" aria-pressed="${S.cat === 'all'}">全部 <small>${base.length}</small></button>`;
+  const wide = wideOn() ? wideList().length : 0;
+  if (wide) h += `<button class="chip ico wide" type="button" data-cat="全澳" aria-pressed="${S.cat === '全澳'}">${ic('globe', 15, 2.2)}全澳通用 <small>${wide}</small></button>`;
   for (const [c, i] of CATS) {
     const n = cnt(c);
     if (!n && S.cat !== c) continue;
@@ -176,6 +180,7 @@ function glyphOf(o) {
   const t = o.n + ' ' + o.b; for (const [re, g] of GLYPH) if (re.test(t)) return g;
   return CATI[o.cat] || 'sparkles';
 }
+const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
 const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
 function tagHTML(o) {
   const t = o.t || '優惠';
@@ -197,7 +202,7 @@ function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = false; // the condition is in the opened offer
-  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
+  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
 <div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
 <dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
@@ -232,11 +237,11 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${photoHTML(g, 'vph') || iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${photoHTML(g, 'vph') || iconHTML(o)}<span class="rt"><span class="tt">${g.members.some(m => m.hot) ? hotB({ hot: 1 }) : ''}${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
-const byValue = (a, b) => usable(b) - usable(a) || (b.p ?? -1) - (a.p ?? -1) || byEnd(a, b);
+const byValue = (a, b) => usable(b) - usable(a) || (b.hot || 0) - (a.hot || 0) || (b.p ?? -1) - (a.p ?? -1) || byEnd(a, b); // HOT first: ticked ones (2), then 6折 and better (1)
 const byEnd = (a, b) => a.left - b.left || (a.v || a.n).localeCompare(b.v || b.n, 'zh-Hant') || a.n.localeCompare(b.n, 'zh-Hant');
 
 function emptyHTML(icon, title, text, btn) {
@@ -273,7 +278,7 @@ function hcHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
   const ph = photoHTML(x, 'hph');
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
@@ -282,7 +287,7 @@ function stripHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const cond = o.b && norm(o.b) !== norm(o.n) ? o.b : '';
   const ph = photoHTML(x, 'hph');
-  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
 <div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span><a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
@@ -295,10 +300,11 @@ const seeAll = (attr, n) => `<button type="button" ${attr}>${n} 項${ic('chevron
 // The start page answers "what is worth a look" before "where": the best savings, then each kind of offer, then the areas.
 function startHTML(items) {
   const pick = k => items.filter(LISTS[k].test).sort(k === 'soon' ? (a, b) => usable(b) - usable(a) || byEnd(a, b) : byValue);
-  const soon = pick('soon'), best = pick('best'), free = pick('free');
+  const soon = pick('soon'), best = pick('best'), free = pick('free'), hot = pick('hot');
   const fr = free.length ? hrow('free', LISTS.free.name, free, seeAll('data-sel="list:free"', free.length)) : '';
   // offers come first; the card question follows the first row
   const rows = [];
+  if (hot.length) rows.push(hrow('hot', LISTS.hot.name, hot, seeAll('data-sel="list:hot"', hot.length)));
   if (soon.length) rows.push(hrow('soon', LISTS.soon.name, soon, seeAll('data-sel="list:soon"', soon.length)));
   if (PREF === 'other' && fr) rows.push(fr);
   if (best.length) rows.push(hrow('best', LISTS.best.name, best, seeAll('data-sel="list:best"', best.length)));
@@ -327,6 +333,14 @@ function renderList() {
   for (const k in HROWS) delete HROWS[k];
   VGN = 0;
   if (!ALL.length) { L.innerHTML = emptyHTML('calendar-x', '這一批優惠已全部結束', `資料更新於 ${fmt(DATA.updated)}，請等下次每週更新。`) + footHTML(); return; }
+  if (S.cat === '全澳' && !wideOn()) S.cat = 'all';
+  if (S.cat === '全澳') { // the chip's list: offers usable anywhere in Macau, so here too
+    const w = wideList();
+    L.innerHTML = (w.length ? `<p class="wideh">${ic('globe', 16, 2.2)}<span>不限地點：全澳分店或網上都可用，在這一區也可以用</span></p><div class="card">` + group('wide', 'globe', '', arrange(w), true) + `</div>` : emptyHTML('search-x', '沒有符合條件的優惠', '試試放寬篩選。', '')) + footHTML();
+    L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
+    const g = L.querySelector('.grp[data-g=wide]'); if (g) g.querySelector('summary').hidden = true;
+    return;
+  }
   const base = scopeBase(), items = base.filter(passCat).sort(byEnd);
   let h = '';
 
@@ -360,7 +374,7 @@ function renderList() {
   if (!items.length) {
     const why = filtersOn() || S.cat !== 'all' || S.place !== null;
     L.innerHTML = emptyHTML('search-x', why ? '沒有符合條件的優惠' : isList(S.sel) ? `暫時沒有「${LISTS[S.sel.name].name}」的優惠` : '這裡暫時沒有優惠', why ? '試試放寬篩選，或看看全澳的優惠。' : isAway(S.sel) || isList(S.sel) ? '下次每週更新時會再查看官方頁面。' : '可以看看附近片區，或全澳通用的優惠。',
-      `<button class="sec" type="button" data-act="${why ? 'clear-f' : 'close'}">${why ? '清除篩選' : '看全澳'}</button>`) + (S.sel && !isColl(S.sel) ? allMacauCard() : !S.sel ? awayCard() : '') + footHTML();
+      `<button class="sec" type="button" data-act="${why ? 'clear-f' : 'close'}">${why ? '清除篩選' : '看全澳'}</button>`) + (!S.sel ? awayCard() : '') + footHTML();
     L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
     return;
   }
@@ -383,7 +397,6 @@ function renderList() {
     const soon = items.filter(LISTS.soon.test).sort(byEnd), rest = items.filter(o => !LISTS.soon.test(o)).sort(order);
     if (soon.length) h += `<div class="card">` + group('soon', 'clock', '快將結束', arrange(soon), true, true) + `</div>`;
     if (rest.length) h += bySections(rest);
-    if (S.sel && !narrowed()) h += allMacauCard();
   }
   L.innerHTML = h + footHTML();
   L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
@@ -395,10 +408,9 @@ function awayCard() { // the way into 澳門以外, at the end of the start page
   const kinds = AWAY_G.map(a => a[0]).filter(k => g.some(o => (o.g || '其他') === k && k !== '其他'));
   return `<section class="sx"><div class="sxh"><h3>澳門以外</h3></div><div class="card away"><button class="row sug" type="button" data-sel="away:澳門以外"><span class="tile">${ic('plane', 18, 2)}</span><span class="rt"><span class="tt">澳門以外 <small>${g.length} 項</small></span><span class="mt"><span>${kinds.map(k => k.replace('·', '')).join('、')}</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button></div></section>`;
 }
-function allMacauCard() {
-  const g = ALL.filter(o => (o.all || o.web) && !inSel(o) && passF(o) && passCat(o)).sort(byValue);
-  return g.length ? `<div class="card">${group('all', 'globe', '全澳通用 · 在此區也可用', g, false)}</div>` : '';
-}
+// Offers that work anywhere in Macau (or online) also work here: a chip at the top, not a footnote under the list.
+const wideOn = () => S.sel && !isColl(S.sel) && !narrowed();
+const wideList = () => ALL.filter(o => (o.all || o.web) && !inSel(o) && passF(o) && matchQ(o)).sort(byValue);
 function renderFatal() {
   $('#list').innerHTML = emptyHTML('wifi-off', '未能載入優惠', '請檢查網絡連線，然後再試一次。', `<button class="pri" type="button" data-act="reload">重新載入</button>`);
 }
