@@ -395,7 +395,9 @@ async function initMap() {
       minZoom: 9.5, maxZoom: lite ? 15.5 : 18, attributionControl: false,
       pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // 3x phones would draw 2.25x the pixels for no visible gain
       dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 100,
-      localIdeographFontFamily: "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif"
+      // Chinese labels come pre-drawn with the site (map/glyphs, tools/bundle_glyphs.py): drawing them on the phone froze zooming.
+      // The plain outline map has no glyph files, so it keeps the phone's own font.
+      localIdeographFontFamily: lite ? "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" : false
     });
   } catch (e) { console.warn(e); mapProblem(); return; }
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
@@ -471,6 +473,7 @@ function restyle() {
     if (t === 'symbol') {
       if (['poi', 'aerodrome_label', 'housenumber', 'water_name', 'mountain_peak', 'place'].includes(sl) || /poi|housenum/.test(id)) { hide(id); continue; }
       map.setLayoutProperty(id, 'text-field', ['coalesce', ['get', 'name:zh-Hant'], ['get', 'name:zh'], ['get', 'name']]);
+      map.setLayoutProperty(id, 'text-font', ['Noto Sans Regular']); // the one font whose Chinese characters are bundled
       set(id, 'text-color', C.text); set(id, 'text-halo-color', C.halo); set(id, 'text-halo-width', 1.4);
       map.setLayerZoomRange(id, Math.max(l.minzoom || 0, 14.5), 24); // map text only at street level
       const inMacau = ['case', ['within', GEO.lit], 1, 0]; // no map text outside Macau
@@ -776,7 +779,7 @@ function openFilters() {
   drawFilters();
 }
 function drawFilters() {
-  const scope = ALL.filter(o => inSel(o) && inResort(o) && matchQ(o) && passCat(o));
+  const scope = ALL.filter(o => (S.place !== null ? inPlace(o) : (!S.sel && S.q.trim()) || inSel(o)) && matchQ(o) && passCat(o)); // what the list shows, before the filters
   const orgs = [...new Set(ALL.map(o => o.org))].map(g => [g, scope.filter(o => o.org === g && passF(o, { ...draft, orgs: new Set() })).length])
     .sort((a, b) => b[1] - a[1]);
   const n = scope.filter(o => passF(o, draft)).length;

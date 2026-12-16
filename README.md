@@ -12,6 +12,7 @@
 - `source/offers.csv`：每行一項優惠（UTF-8，可用 Excel 開啟）；「片區」寫 `內地`、`香港` 或 `海外` 的行歸入「澳門以外」；`source/updated.txt`：資料日期。
 - `source/places.csv`：每個地址在地圖上的位置和精度（門牌／場所／街道／未定位），由 `python tools/geocode.py <OpenStreetMap 澳門資料>` 按 OpenStreetMap 的門牌、建築和街道名稱配對生成；已有的行不會被覆蓋，可以手動修正。
 - `python tools/build_site_data.py`：先檢查每一行，有問題就停下、不寫入；沒問題才生成 `data/` 和 `icons.js`。
+- `python -I -X utf8 tools/bundle_glyphs.py`：把地圖和優惠名稱用到的中文字（Noto Sans，SIL Open Font License）預先畫好放進 `map/glyphs/`，手機縮放地圖時就不用自己畫字。
 - `python tools/diff_offers.py`：列出和 `main` 相比的新增、更改和移除，用作每週更新的合併請求說明。
 - `python tools/bundle_tiles.py`：重新打包 `map/` 的地圖圖塊（很少需要）。
 - 需要 Python 3 和 shapely（`pip install shapely`）。
