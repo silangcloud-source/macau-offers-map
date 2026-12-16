@@ -349,3 +349,12 @@ body[data-strip] #legend{display:none}
 .cap small{color:var(--sub)}
 .cap.w{color:var(--glyph)}
 .nu .cap{color:var(--sub)}
+/* the map card: condition, payment, until when, and the terms */
+#strip .sc{cursor:pointer;width:min(300px,calc(100vw - 56px))}
+.sc .hcb{margin:2px 0 0;font-size:14px;line-height:1.35;color:#3A3A3C;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sc .hcm{display:flex;align-items:center;gap:5px;width:100%;margin-top:8px;font-size:13px;color:var(--sub);white-space:nowrap}
+.sc .hcm .pay{font-weight:600;color:var(--glyph)}
+.sc .hcm .pay.any,.sc .hcm .pay.bank{color:#1A7F37}
+.sc .hcm .pay.no{color:#B42318}
+.sc .hcm .dot{color:#C7C7CC}
+.hgo{margin-left:auto;display:inline-flex;align-items:center;gap:2px;min-height:30px;padding:0 10px;border-radius:15px;background:var(--tint);color:var(--ink);font-size:13px;font-weight:600;text-decoration:none}

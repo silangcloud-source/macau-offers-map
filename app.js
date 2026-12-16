@@ -264,6 +264,15 @@ function hcHTML(x) {
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
   return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
+// The card floating over the map for a tapped dot: enough to decide without opening the list —
+// what you get, which card pays, until when, and the official terms.
+function stripHTML(x) {
+  const o = x.members ? x.members[0] : x;
+  const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
+  const cond = o.b && norm(o.b) !== norm(o.n) ? o.b : '';
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
+<div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span><a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
+}
 function hrow(key, title, items, more, k) {
   const all = arrange(items), top = all.slice(0, 8);
   HROWS[key] = top;
@@ -403,6 +412,7 @@ list.addEventListener('toggle', e => {
   }
 }, true);
 document.addEventListener('click', e => {
+  if (e.target.closest('a[href]')) return; // links open on their own (官方條款 on a map card)
   const b = e.target.closest('[data-act],[data-cat],[data-sel],[data-pref],[data-place],[data-hc]');
   if (!b) return;
   const a = b.dataset.act;
@@ -451,7 +461,7 @@ function renderStrip() {
   document.body.dataset.strip = '1'; document.documentElement.style.setProperty('--sh', safe().b + 'px');
   const key = S.place + '|' + S.cat + '|' + PREF;
   if (st.dataset.k !== key || !st.innerHTML) {
-    st.innerHTML = arrange(scopeBase().filter(passCat).sort(byValue)).map(hcHTML).join('');
+    st.innerHTML = arrange(scopeBase().filter(passCat).sort(byValue)).map(stripHTML).join('');
     st.dataset.k = key; st.scrollLeft = 0;
   }
   st.hidden = !st.children.length;
