@@ -189,12 +189,12 @@ function payBar(o, small) {
   if (o.p == null || o.p <= 0) return '';
   const t = o.t || '', p = Math.min(o.p, 90);
   let m, say;
-  if (small) say = (m = t.match(/^滿\d+減(\d+)/)) ? `省 ${m[1]}` : (m = t.match(/^送(\d+)券/)) ? `送 ${m[1]} 券` : `省 ${Math.round(o.p)}%`;
+  if (small) say = '';
   else if ((m = t.match(/^滿(\d+)減(\d+)/))) say = `買 MOP${m[1]} 付 ${m[1] - m[2]}`;
   else if ((m = t.match(/^送(\d+)券/)) && (m = (o.b || '').match(/滿\s*MOP\s*([\d,]+)/))) say = `買 MOP${m[1].replace(/,/g, '')} 送 ${t.match(/\d+/)[0]} 券`;
-  else if (/折$/.test(t)) say = `每 MOP100 省 ${Math.round(o.p)}`;
+  else if (/折$/.test(t)) say = '';
   else return '';
-  return `<span class="pb"><i style="--p:${p}%"></i><em>${say}</em></span>`;
+  return `<span class="pb"><i style="--p:${p}%"></i>${say ? `<em>${say}</em>` : ''}</span>`;
 }
 function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
@@ -804,7 +804,7 @@ function updateMarkers() {
   const base = ALL.filter(o => passF(o) && passCat(o));
   shownMode = markerMode();
   const [far, dots] = shownMode.split(',').map(v => v === 'true');
-  $('#legend').hidden = !dots || !PL.length;
+  $('#legend').hidden = true;
   const show = shown = [];
   for (const m of MK.area) {
     const n = base.filter(o => o.ar.includes(m.name)).length;
@@ -857,27 +857,21 @@ function placeLayers() {
   map.addLayer({ id: 'pl-hl', type: 'circle', source: 'pl', filter: on, paint: {
     'circle-radius': ['case', big, 19, 15], 'circle-color': ['get', 'c'], 'circle-opacity': 0.3 } });
   map.addLayer({ id: 'pl-dot', type: 'circle', source: 'pl', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], DOTZ, ['case', big, 8, on, 6, 4.5], 15, ['case', big, 10.5, 6.5]],
-    'circle-color': ['case', tapped, '#1C1C1E', approx, '#FFFFFF', ['get', 'c']],
-    'circle-stroke-color': ['case', tapped, '#FFFFFF', approx, ['get', 'c'], '#FFFFFF'],
-    'circle-stroke-width': ['case', approx, 2.2, 1.8], 'circle-opacity': fade, 'circle-stroke-opacity': fade } });
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], DOTZ, 3.5, 16, 5],
+    'circle-color': ['case', tapped, '#1C1C1E', ['==', ['get', 'in'], 1], ['get', 'c'], '#AEAEB2'],
+    'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.4, 'circle-opacity': fade, 'circle-stroke-opacity': fade } });
   if (lite) { updatePlaces(); return; } // the outline map has no fonts: dots without numbers or names
   // rounded boxes stretched around a tag's text, drawn ready-coloured: white with the category's edge,
-  // the category's colour for the best savings (20% or more), and dark for the one you tapped
-  const pill = (id, fill, edge) => {
+  // dark for savings of 20% or more, and the category's colour for the one you tapped
+  const pill = (id, fill, dot) => {
     if (map.hasImage(id)) return;
-    const d = 2, r = 12 * d, w = 2 * r + 4 * d, c = document.createElement('canvas'); c.width = c.height = w;
-    const g = c.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.22)'; g.shadowBlur = 3 * d; g.shadowOffsetY = d;
-    g.beginPath(); g.roundRect(2 * d, d, w - 4 * d, w - 4 * d, r - d); g.fillStyle = fill; g.fill();
-    g.shadowColor = 'transparent'; if (edge) { g.lineWidth = 1.6 * d; g.strokeStyle = edge; g.stroke(); }
-    map.addImage(id, g.getImageData(0, 0, w, w), { pixelRatio: d, content: [r, 2 * d, w - r, w - 3 * d], stretchX: [[r, w - r]], stretchY: [[r, w - r - d]] });
+    const d = 2, r = 11 * d, L = r + 9 * d, w = L + r + 4 * d, h = 2 * r + 4 * d, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 3 * d; g.shadowOffsetY = d;
+    g.beginPath(); g.roundRect(2 * d, d, w - 4 * d, h - 4 * d, r - d); g.fillStyle = fill; g.fill(); g.shadowColor = 'transparent';
+    if (dot) { g.beginPath(); g.arc(2 * d + 9 * d, d + (h - 4 * d) / 2, 3.2 * d, 0, 7); g.fillStyle = dot; g.fill(); }
+    map.addImage(id, g.getImageData(0, 0, w, h), { pixelRatio: d, content: [L, 2 * d, w - r, h - 3 * d], stretchX: [[L, w - r]], stretchY: [[r, h - r]] });
   };
-  pill('pd', '#1C1C1E');
-  for (const k in KCOL) { pill('pw-' + k, '#FFFFFF', KCOL[k][0]); pill('pt-' + k, KCOL[k][0]); }
-  map.addLayer({ id: 'pl-n', type: 'symbol', source: 'pl', filter: big, layout: {
-    'text-field': ['to-string', ['get', 'n']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], DOTZ, 9.5, 15, 11.5],
-    'text-allow-overlap': true, 'text-ignore-placement': true }, paint: {
-    'text-color': ['case', approx, '#1C1C1E', '#FFFFFF'], 'text-opacity': fade } });
+  for (const k in KCOL) { pill('pw-' + k, '#FFFFFF', KCOL[k][0]); pill('pd-' + k, '#1C1C1E', KCOL[k][0]); pill('pt-' + k, KCOL[k][0], '#FFFFFF'); }
   // a dot's name, and on a second line its best saving (88折) in the tag colour
   const label = ['get', 'name'], tagged = ['!=', ['get', 'tag'], ''];
   const name = (minzoom, filter, size) => ({ type: 'symbol', source: 'pl', minzoom, filter, layout: {
@@ -887,21 +881,19 @@ function placeLayers() {
     'text-color': '#1C1C1E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6 } });
   // Names: venues and places with several offers as soon as their dots show; single shops at street level.
   const named = ['any', big, ['==', ['get', 'p'], 'v']], plain = ['all', ['!', on], ['!', tapped]];
-  map.addLayer({ id: 'pl-name-lo', ...name(11, ['all', named, plain, ['==', ['get', 'lo'], 1]], 11.5), maxzoom: DOTZ });
-  map.addLayer({ id: 'pl-name-mid', ...name(DOTZ, ['all', named, plain], 11.5), maxzoom: 14.6 });
-  map.addLayer({ id: 'pl-name', ...name(14.6, plain, 12) });
+  map.addLayer({ id: 'pl-name', ...name(15.6, ['all', plain, ['==', ['get', 'in'], 1]], 12) });
   map.addLayer({ id: 'pl-on', ...name(0, ['any', on, tapped], 13) }); // the opened offer's places are named at any zoom
-  // The saving itself sits on the map, like a price tag. The best ones are filled; where tags would collide,
+  // The saving itself sits on the map, like a price tag. The best ones are dark; where tags would collide,
   // the better one wins and the other stays a dot until you zoom in. Added last, so tags are placed before names.
   const strong = ['>=', ['get', 'pv'], 20];
   const tag = (minzoom, filter) => ({ type: 'symbol', source: 'pl', minzoom, filter: ['all', tagged, filter], layout: {
-    'text-field': ['format', ['get', 'tag'], {}, ['case', ['>', ['get', 'n'], 1], ['concat', ' +', ['to-string', ['-', ['get', 'n'], 1]]], ''], { 'font-scale': 0.82 }],
+    'text-field': ['get', 'tag'],
     'text-font': ['Noto Sans Regular'], 'text-size': ['case', ['any', on, tapped], 14, 12.5], 'text-anchor': 'center',
-    'icon-image': ['case', tapped, 'pd', strong, ['concat', 'pt-', ['get', 'k']], ['concat', 'pw-', ['get', 'k']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 7, 2, 7],
+    'icon-image': ['concat', ['case', tapped, 'pt-', strong, 'pd-', 'pw-'], ['get', 'k']], 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 8, 2, 8],
     'symbol-sort-key': ['-', 0, ['get', 'pv']], 'text-padding': 2 }, paint: {
     'text-color': ['case', ['any', strong, tapped], '#FFFFFF', '#1C1C1E'] } });
   map.addLayer({ id: 'pl-tag-lo', ...tag(11, ['==', ['get', 'lo'], 1]), maxzoom: DOTZ });
-  map.addLayer({ id: 'pl-tag', ...tag(DOTZ, ['any', ['==', ['get', 'in'], 1], ['>=', ['get', 'pv'], 0]]) });
+  map.addLayer({ id: 'pl-tag', ...tag(DOTZ, ['any', ['==', ['get', 'in'], 1], on, tapped]) });
   updatePlaces();
 }
 // the tag on the map: short — 85折, 減58, 送100券, 買一送一; nothing for vague ones
