@@ -157,36 +157,41 @@ const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } ca
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : '#';
 // What the offer gives, as a price tag: 88折, 滿100/減20, 送券/100. Vague ones (優惠, 送禮) are grey.
 const WEAK = /^(優惠|優惠價|送禮|抽獎|獎賞|迎新禮)$/;
+// Apple Maps style: a coloured circle with the category's glyph on the left (the colour of its map dot),
+// and what the offer gives in a grey capsule on the right. A bare 優惠 says nothing, so it gets no capsule.
+const CATI = { 美食: 'utensils', 購物: 'shopping-bag', 娛樂: 'ticket', 出行: 'bus-front' };
+const GLYPH = [[/珠寶|鑽石|金飾|玉器|首飾/, 'gem'], [/油站|加油|入油/, 'fuel'], [/住宿|客房|房價/, 'bed-double']];
+function glyphOf(o) {
+  if (o.x.length && o.g) { const a = AWAY_G.find(a => a[0] === o.g); if (a) return a[1]; }
+  const t = o.n + ' ' + o.b; for (const [re, g] of GLYPH) if (re.test(t)) return g;
+  return CATI[o.cat] || 'sparkles';
+}
+const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
 function tagHTML(o) {
-  const t = o.t || '優惠'; let top = '', main = t, m;
-  if ((m = t.match(/^低至(.+)$/))) { top = '低至'; main = m[1]; }
-  else if ((m = t.match(/^(滿\d+)(減\d+)$/))) { top = m[1]; main = m[2]; }
-  else if ((m = t.match(/^送(\d+)券$/))) { top = '送券'; main = m[1]; }
-  else if ((m = t.match(/^回贈(\d+)$/))) { top = '回贈'; main = m[1]; }
-  else if ((m = t.match(/^減(\d+)$/))) { top = '立減'; main = m[1]; }
-  const sz = main.length <= 3 ? '' : main.length === 4 ? ' m' : ' s';
-  return `<span class="tag${WEAK.test(t) ? ' w' : ' k' + kOf(o)}${sz}" aria-label="${esc(t)}">${top ? `<small>${esc(top)}</small>` : ''}<b>${esc(main)}</b></span>`;
+  const t = o.t || '優惠';
+  if (t === '優惠') return '';
+  const m = t.match(/^低至(.+)$/), n = t.length;
+  return `<span class="cap${WEAK.test(t) ? ' w' : ' k' + kOf(o)}${n >= 8 ? ' s' : n >= 6 ? ' m' : ''}" aria-label="${esc(t)}">${m ? `<small>低至</small>${esc(m[1])}` : esc(t)}</span>`;
 }
 const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length) ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>`
   : o.e !== BATCH || o.x.length ? `<span class="when">至 ${fmt(o.e)}</span>` : '';
+const payBit = o => o.el !== 'boc' || !usable(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
 function metaHTML(o, place) {
   const w = whenHTML(o), d = S.me && o.pl.length && S.sel && !isColl(S.sel) ? far(o, S.me) : 1e9;
-  return `${ic('map-pin', 12, 2.4)}${d < 5000 ? `<span class="km">${distText(d)}</span><span class="dot">·</span>` : ''}<span class="pl">${esc(place)}</span><span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>${w ? `<span class="dot">·</span>${w}` : ''}`;
+  return `${ic('map-pin', 12, 2.4)}${d < 5000 ? `<span class="km">${distText(d)}</span><span class="dot">·</span>` : ''}<span class="pl">${esc(place)}</span>${payBit(o)}${w ? `<span class="dot">·</span>${w}` : ''}`;
 }
 // the summary line, when it says more than the tag (單點餐牌88折 says 單點餐牌; 8折優惠 says nothing more)
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
 function offerHTML(o, inVenue) {
-  const eb = [o.x.length ? where(o) : '', inVenue ? '' : o.v, o.k === 'up' ? '銀聯活動' : ''].filter(Boolean).join(' · ');
+  const eb = [o.x.length ? where(o) : '', inVenue ? '' : o.v, ''].filter(Boolean).join(' · ');
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const approx = o.pl.length && o.pl.every(i => PL[i].p === 's') ? '<small class="approx">地圖上只標到街道，位置約略</small>' : '';
   const also = (o.more || []).filter(u => /^https?:/.test(u));
   const sub = !inVenue && adds(o);
-  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">
-${tagHTML(o)}
-<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
-<span class="mt">${metaHTML(o, placeOf(o))}</span></span>${dis()}</summary>
+  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
+<span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
 <div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
-<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}${approx}</dd><dt>付款</dt><dd>${esc(o.pay)}${usable(o) ? '' : '<small class="approx">你選了「沒有中銀卡」：這項要用中銀的銀聯卡或二維碼</small>'}</dd><dt>發起</dt><dd>${esc(o.orgFull)}</dd></dl>
+<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}${approx}</dd><dt>付款</dt><dd>${esc(o.pay)}${usable(o) ? '' : '<small class="approx">你選了「沒有中銀卡」：這項要用中銀的銀聯卡或二維碼</small>'}</dd></dl>
 <a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a>
 <span class="dom">將前往 ${esc(host(o.url))}</span>
 ${also.length ? `<div class="also">其他官方頁：${also.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))}</a>`).join('')}</div>` : ''}
@@ -221,7 +226,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${tagHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="sb">${esc(o.b)}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${dis()}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="sb">${esc(o.b)}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
@@ -263,7 +268,7 @@ function hcHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${tagHTML(o)}<b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span><em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em></button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 function hrow(key, title, items, more, k) {
   const all = arrange(items), top = all.slice(0, 8);
@@ -286,7 +291,7 @@ function startHTML(items) {
   let h = batchLine(items) + rows.join('');
   for (const [c] of CATS) { const l = items.filter(o => o.cat === c).sort(byValue); if (l.length) h += hrow('c' + KEY[c], c, l, seeAll(`data-cat="${c}"`, l.length), KEY[c]); }
   if (PREF !== 'other') h += fr;
-  return h + areasHTML(items) + awayCard();
+  return h + awayCard(); // areas: the map's badges already do that
 }
 // A district's list, split by category with a coloured heading for each
 function bySections(rest) {
@@ -362,7 +367,6 @@ function renderList() {
     const ref = S.near ? S.near.c : S.byMe && S.me ? S.me : null, order = ref ? (a, b) => usable(b) - usable(a) || far(a, ref) - far(b, ref) || byValue(a, b) : byValue;
     const soon = items.filter(LISTS.soon.test).sort(byEnd), rest = items.filter(o => !LISTS.soon.test(o)).sort(order);
     if (ref) h += `<p class="lh">${S.near ? `地圖上這一帶 ${items.length} 項，由近到遠` : '按離你的距離排列'}</p>`;
-    h += batchLine(items);
     if (soon.length) h += `<div class="card">` + group('soon', 'clock', '快將結束', arrange(soon), true, true) + `</div>`;
     if (rest.length) h += bySections(rest);
     if (S.sel && !narrowed()) h += allMacauCard();
@@ -928,7 +932,7 @@ function nearHTML(o) {
   if (!pick.length) return '';
   return `<div class="near"><p>附近還有</p>${pick.map(({ x, m }) => {
     const i = x.pl.reduce((b, j) => metres(PL[j].ll, ref) < metres(PL[b].ll, ref) ? j : b, x.pl[0]);
-    return `<button type="button" class="nr${usable(x) ? '' : ' nu'}" data-place="${i}">${tagHTML(x)}<span class="rt"><span class="tt">${esc(x.v && x.vg != null ? x.v : x.n)}</span><span class="mt"><span>${distText(m)}</span><span class="dot">·</span><span class="pay ${x.el}${usable(x) ? '' : ' no'}">${esc(x.pt)}</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button>`;
+    return `<button type="button" class="nr${usable(x) ? '' : ' nu'}" data-place="${i}">${iconHTML(x, 30)}<span class="rt"><span class="tt">${esc(x.v && x.vg != null ? x.v : x.n)}</span><span class="mt"><span>${distText(m)}</span>${payBit(x)}</span></span>${tagHTML(x)}</button>`;
   }).join('')}</div>`;
 }
 // 列出這一帶: after the visitor moves or zooms the map close in, offer to list just what is on screen
