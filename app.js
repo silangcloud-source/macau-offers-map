@@ -183,24 +183,11 @@ function metaHTML(o, place) {
 }
 // the summary line, when it says more than the tag (單點餐牌88折 says 單點餐牌; 8折優惠 says nothing more)
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
-// What you pay after the saving, drawn: a dark bar for what you pay, a yellow end for what you keep.
-// Only from the offer's own numbers; offers without a comparable saving get no bar.
-function payBar(o, small) {
-  if (o.p == null || o.p <= 0) return '';
-  const t = o.t || '', p = Math.min(o.p, 90);
-  let m, say;
-  if (small) say = '';
-  else if ((m = t.match(/^滿(\d+)減(\d+)/))) say = `買 MOP${m[1]} 付 ${m[1] - m[2]}`;
-  else if ((m = t.match(/^送(\d+)券/)) && (m = (o.b || '').match(/滿\s*MOP\s*([\d,]+)/))) say = `買 MOP${m[1].replace(/,/g, '')} 送 ${t.match(/\d+/)[0]} 券`;
-  else if (/折$/.test(t)) say = '';
-  else return '';
-  return `<span class="pb"><i style="--p:${p}%"></i>${say ? `<em>${say}</em>` : ''}</span>`;
-}
 function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = false; // the condition is in the opened offer
-  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}${payBar(o)}
+  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
 <div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
 <dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
@@ -235,7 +222,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span>${payBar(o)}<span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
@@ -275,7 +262,7 @@ function hcHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${payBar(o, 1)}<span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
@@ -283,7 +270,7 @@ function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const cond = o.b && norm(o.b) !== norm(o.n) ? o.b : '';
-  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}${payBar(o)}
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}"><span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
 <div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span><a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
@@ -804,7 +791,7 @@ function updateMarkers() {
   const base = ALL.filter(o => passF(o) && passCat(o));
   shownMode = markerMode();
   const [far, dots] = shownMode.split(',').map(v => v === 'true');
-  $('#legend').hidden = true;
+  $('#legend').hidden = !dots || !PL.length;
   const show = shown = [];
   for (const m of MK.area) {
     const n = base.filter(o => o.ar.includes(m.name)).length;
@@ -857,49 +844,29 @@ function placeLayers() {
   map.addLayer({ id: 'pl-hl', type: 'circle', source: 'pl', filter: on, paint: {
     'circle-radius': ['case', big, 19, 15], 'circle-color': ['get', 'c'], 'circle-opacity': 0.3 } });
   map.addLayer({ id: 'pl-dot', type: 'circle', source: 'pl', paint: {
-    'circle-radius': ['interpolate', ['linear'], ['zoom'], DOTZ, 3.5, 16, 5],
-    'circle-color': ['case', tapped, '#1C1C1E', ['==', ['get', 'in'], 1], ['get', 'c'], '#AEAEB2'],
-    'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.4, 'circle-opacity': fade, 'circle-stroke-opacity': fade } });
+    'circle-radius': ['interpolate', ['linear'], ['zoom'], DOTZ, ['case', big, 8, on, 6, 4.5], 15, ['case', big, 10.5, 6.5]],
+    'circle-color': ['case', tapped, '#1C1C1E', approx, '#FFFFFF', ['get', 'c']],
+    'circle-stroke-color': ['case', tapped, '#FFFFFF', approx, ['get', 'c'], '#FFFFFF'],
+    'circle-stroke-width': ['case', approx, 2.2, 1.8], 'circle-opacity': fade, 'circle-stroke-opacity': fade } });
   if (lite) { updatePlaces(); return; } // the outline map has no fonts: dots without numbers or names
-  // rounded boxes stretched around a tag's text, drawn ready-coloured: white with the category's edge,
-  // dark for savings of 20% or more, and the category's colour for the one you tapped
-  const pill = (id, fill, dot) => {
-    if (map.hasImage(id)) return;
-    const d = 2, r = 11 * d, L = r + 9 * d, w = L + r + 4 * d, h = 2 * r + 4 * d, c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'); g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = 3 * d; g.shadowOffsetY = d;
-    g.beginPath(); g.roundRect(2 * d, d, w - 4 * d, h - 4 * d, r - d); g.fillStyle = fill; g.fill(); g.shadowColor = 'transparent';
-    if (dot) { g.beginPath(); g.arc(2 * d + 9 * d, d + (h - 4 * d) / 2, 3.2 * d, 0, 7); g.fillStyle = dot; g.fill(); }
-    map.addImage(id, g.getImageData(0, 0, w, h), { pixelRatio: d, content: [L, 2 * d, w - r, h - 3 * d], stretchX: [[L, w - r]], stretchY: [[r, h - r]] });
-  };
-  for (const k in KCOL) { pill('pw-' + k, '#FFFFFF', KCOL[k][0]); pill('pd-' + k, '#1C1C1E', KCOL[k][0]); pill('pt-' + k, KCOL[k][0], '#FFFFFF'); }
+  map.addLayer({ id: 'pl-n', type: 'symbol', source: 'pl', filter: big, layout: {
+    'text-field': ['to-string', ['get', 'n']], 'text-font': ['Noto Sans Regular'], 'text-size': ['interpolate', ['linear'], ['zoom'], DOTZ, 9.5, 15, 11.5],
+    'text-allow-overlap': true, 'text-ignore-placement': true }, paint: {
+    'text-color': ['case', approx, '#1C1C1E', '#FFFFFF'], 'text-opacity': fade } });
   // a dot's name, and on a second line its best saving (88折) in the tag colour
-  const label = ['get', 'name'], tagged = ['!=', ['get', 'tag'], ''];
+  const label = ['case', ['!=', ['get', 'best'], ''], ['format', ['get', 'name'], {}, '\n', {}, ['get', 'best'], { 'text-color': ['get', 'tc'], 'font-scale': 0.95 }], ['get', 'name']];
   const name = (minzoom, filter, size) => ({ type: 'symbol', source: 'pl', minzoom, filter, layout: {
     'text-field': label, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'text-max-width': 7,
-    'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['case', tagged, 1.35, big, 1.2, 0.85], 'text-justify': 'auto',
+    'text-variable-anchor': ['top', 'bottom', 'right', 'left'], 'text-radial-offset': ['case', big, 1.2, 0.85], 'text-justify': 'auto',
     'symbol-sort-key': ['-', 0, ['get', 'n']], 'text-padding': 3 }, paint: {
     'text-color': '#1C1C1E', 'text-halo-color': '#FFFFFF', 'text-halo-width': 1.6 } });
   // Names: venues and places with several offers as soon as their dots show; single shops at street level.
   const named = ['any', big, ['==', ['get', 'p'], 'v']], plain = ['all', ['!', on], ['!', tapped]];
-  map.addLayer({ id: 'pl-name', ...name(15.6, ['all', plain, ['==', ['get', 'in'], 1]], 12) });
+  map.addLayer({ id: 'pl-name-lo', ...name(11, ['all', named, plain, ['==', ['get', 'lo'], 1]], 11.5), maxzoom: DOTZ });
+  map.addLayer({ id: 'pl-name-mid', ...name(DOTZ, ['all', named, plain], 11.5), maxzoom: 14.6 });
+  map.addLayer({ id: 'pl-name', ...name(14.6, plain, 12) });
   map.addLayer({ id: 'pl-on', ...name(0, ['any', on, tapped], 13) }); // the opened offer's places are named at any zoom
-  // The saving itself sits on the map, like a price tag. The best ones are dark; where tags would collide,
-  // the better one wins and the other stays a dot until you zoom in. Added last, so tags are placed before names.
-  const strong = ['>=', ['get', 'pv'], 20];
-  const tag = (minzoom, filter) => ({ type: 'symbol', source: 'pl', minzoom, filter: ['all', tagged, filter], layout: {
-    'text-field': ['get', 'tag'],
-    'text-font': ['Noto Sans Regular'], 'text-size': ['case', ['any', on, tapped], 14, 12.5], 'text-anchor': 'center',
-    'icon-image': ['concat', ['case', tapped, 'pt-', strong, 'pd-', 'pw-'], ['get', 'k']], 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 8, 2, 8],
-    'symbol-sort-key': ['-', 0, ['get', 'pv']], 'text-padding': 2 }, paint: {
-    'text-color': ['case', ['any', strong, tapped], '#FFFFFF', '#1C1C1E'] } });
-  map.addLayer({ id: 'pl-tag-lo', ...tag(11, ['==', ['get', 'lo'], 1]), maxzoom: DOTZ });
-  map.addLayer({ id: 'pl-tag', ...tag(DOTZ, ['any', ['==', ['get', 'in'], 1], on, tapped]) });
   updatePlaces();
-}
-// the tag on the map: short — 85折, 減58, 送100券, 買一送一; nothing for vague ones
-function pillTag(o) {
-  if (!o || !o.t || WEAK.test(o.t)) return '';
-  return o.t.replace(/^低至/, '').replace(/^滿\d+(?=減|送)/, '');
 }
 function updatePlaces() {
   if (!map || !map.getSource('pl')) return;
@@ -915,12 +882,12 @@ function updatePlaces() {
   map.getSource('pl').setData({ type: 'FeatureCollection', features: Object.keys(n).map(k => {
     const p = PL[k], i = p.i, ks = kc[k] || { o: 1 }, kk = Object.keys(ks).sort((a, b) => ks[b] - ks[a] || (a === 'o') - (b === 'o'))[0];
     return { type: 'Feature', geometry: { type: 'Point', coordinates: p.ll }, properties: {
-      i, n: n[k], p: p.p, name: p.name, k: kk, tag: pillTag(best[k]), pv: best[k] && best[k].p != null ? best[k].p : 0, c: KCOL[kk][0], tc: KCOL[kk][1], best: best[k] && !WEAK.test(best[k].t) ? (n[k] > 1 && best[k].p != null && !/^低至/.test(best[k].t) && /折$/.test(best[k].t) ? '低至' : '') + best[k].t : '', in: inn[k] ? 1 : 0, lo: MS() && MS().type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
+      i, n: n[k], p: p.p, name: p.name, c: KCOL[kk][0], tc: KCOL[kk][1], best: best[k] && !WEAK.test(best[k].t) ? (n[k] > 1 && best[k].p != null && !/^低至/.test(best[k].t) && /折$/.test(best[k].t) ? '低至' : '') + best[k].t : '', in: inn[k] ? 1 : 0, lo: MS() && MS().type === 'district' && inn[k] ? 1 : 0, h: hl.has(i) ? 1 : 0, s: i === S.place ? 1 : 0 } };
   }) });
 }
 function placeDistricts() { PL.forEach(p => p.d = districtAt(p.ll[0], p.ll[1])); }
 function nearestDot(pt) { // fingers are wide: take the closest dot within 16 px
-  const r = 16, fs = map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['pl-dot', ...['pl-tag', 'pl-tag-lo'].filter(l => map.getLayer(l))] });
+  const r = 16, fs = map.queryRenderedFeatures([[pt.x - r, pt.y - r], [pt.x + r, pt.y + r]], { layers: ['pl-dot'] });
   let best = null, bd = 1e9;
   for (const f of fs) { const q = map.project(f.geometry.coordinates), d = (q.x - pt.x) ** 2 + (q.y - pt.y) ** 2; if (d < bd) { bd = d; best = f.properties.i; } }
   return best;
