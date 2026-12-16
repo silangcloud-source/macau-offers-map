@@ -22,7 +22,7 @@ def fetch(url, tries=(0, 20, 60)):
             if e.code != 429: raise
     raise SystemExit('Commons is rate limiting; try again later')
 
-def text(h): return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', h or '')).strip()
+def text(h): return re.sub(r'\s*assumed \(based on copyright claims\)\.?$', '', re.sub(r'^No machine-readable author provided\.\s*', '', re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', h or '')).strip()))
 
 want = json.load(open('tools/photos.json', encoding='utf-8'))
 pages, files = {}, list(dict.fromkeys(want.values()))

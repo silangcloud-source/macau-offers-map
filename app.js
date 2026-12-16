@@ -205,7 +205,7 @@ function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = false; // the condition is in the opened offer
-  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
+  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${photoHTML(o, 'vph') || iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
 <div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
 <dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
