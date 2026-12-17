@@ -440,3 +440,13 @@ body[data-strip] #legend{display:none}
 .tl .tx{text-align:left;align-items:flex-start;white-space:normal}
 .tl .tx b,.tl .tx small{text-align:left;white-space:normal;word-break:break-word}
 .tlb .rt .sb{display:none}
+/* a card with no photo: a band in its category's colour, the same size as a photo */
+.hc .hph.ph0{display:flex;align-items:center;justify-content:center;background:var(--kb);color:var(--k)}
+/* the map card footer: text gives way, buttons keep their size */
+.sc .hcm>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sc .hcm .hgo{flex:none}
+.sc .hcm .hgo:first-of-type{margin-left:auto}
+/* first tap of two: what the second will do */
+#armhint{position:fixed;z-index:60;transform:translate(-50%,-100%);padding:7px 12px;border-radius:999px;background:rgba(28,28,30,.92);color:#fff;font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:none;animation:armin .16s ease-out}
+@keyframes armin{from{opacity:0;transform:translate(-50%,-80%)}}
+.armed{box-shadow:0 0 0 2.5px var(--tint) !important}

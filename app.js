@@ -193,6 +193,7 @@ function glyphOf(o) {
 }
 const payNote = o => o.el !== 'boc' || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
 const dateNote = o => o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY);
+const band = o => `<span class="hph ph0" aria-hidden="true">${ic(glyphOf(o), 34, 1.8)}</span>`;
 const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
 const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
 function tagHTML(o) {
@@ -330,7 +331,7 @@ function hcHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
-  const ph = photoHTML(x, 'hph');
+  const ph = photoHTML(x, 'hph') || band(o);
   return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
@@ -339,7 +340,7 @@ function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const cond = o.b && adds(o) && norm(o.b) !== norm(o.n) ? o.b : '';
-  const ph = photoHTML(x, 'hph');
+  const ph = photoHTML(x, 'hph') || band(o);
   return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
 <div class="hcm">${[payNote(o) ? `<span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '', dateNote(o) ? `<span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>` : ''].filter(Boolean).join('<span class="dot">·</span>')}${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
@@ -515,12 +516,17 @@ list.addEventListener('toggle', e => {
   }
 }, true);
 document.addEventListener('click', e => {
-  if (e.target.closest('a[href]')) return; // links open on their own (官方條款 on a map card)
+  const out = e.target.closest('a.go, a.hgo');
+  if (out) { // leaving the site (官方條款, 帶我去) takes a second tap
+    if (!arm('a' + out.href, e.clientX, e.clientY, out.classList.contains('nv') ? '再按一下打開地圖' : '再按一下打開官方頁面', out)) e.preventDefault();
+    return;
+  }
+  if (e.target.closest('a[href]')) return; // other links open on their own
   const b = e.target.closest('[data-act],[data-cat],[data-sel],[data-pref],[data-place],[data-hc]');
   if (!b) return;
   const a = b.dataset.act;
   if (b.dataset.pref) { setPref(b.dataset.pref); return; }
-  if (b.dataset.hc) { b.closest('#strip') ? openFromStrip(b.dataset.hc) : toggleCard(b); return; }
+  if (b.dataset.hc) { if (!b.closest('#strip')) toggleCard(b); else if (arm('hc' + b.dataset.hc, e.clientX, e.clientY, '再按一下看詳情', b)) openFromStrip(b.dataset.hc); return; }
   if (b.dataset.cat) { S.cat = b.dataset.cat; render(); list.scrollTop = 0; return; }
   if (b.dataset.sel) { const [type, name] = b.dataset.sel.split(':'); clearQ(); navigate({ type, name }); return; }
   if (a === 'more') fillGroup(b.closest('details'), true);
@@ -736,7 +742,13 @@ async function initMap() {
   map.on('style.load', () => { if (!lite) restyle(); ownLayers(); placeLayers(); syncSelLayer(); });
   map.on('click', e => {
     const dot = map.getLayer('pl-dot') && nearestDot(e.point);
-    if (dot !== null && dot !== undefined && dot !== false) { selectPlace(dot === S.place ? null : dot); return; }
+    if (dot !== null && dot !== undefined && dot !== false) {
+      if (dot === S.place) { disarm(); selectPlace(null); return; }
+      const r = map.getContainer().getBoundingClientRect(), q = map.project(PL[dot].ll);
+      if (arm('dot' + dot, r.left + q.x, r.top + q.y - 8, `再按一下看「${PL[dot].name || '這裡'}」`)) selectPlace(dot);
+      return;
+    }
+    disarm();
     const f = map.queryRenderedFeatures(e.point, { layers: ['d-hit'] })[0];
     if (!f) return;
     const p = f.properties;
@@ -1051,6 +1063,16 @@ function showPlace(ll, zoom) {
   const top = topInset(), bottom = innerHeight - sheetTopY() + 24;
   autoUntil = performance.now() + (REDUCED ? 100 : 1000);
   map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), zoom || 0), offset: [0, (top - bottom) / 2], duration: REDUCED ? 0 : 600, essential: true });
+}
+let armed = null, armTimer = 0;
+const armHint = document.createElement('div'); armHint.id = 'armhint'; armHint.hidden = true; armHint.setAttribute('role', 'status'); document.body.append(armHint);
+function disarm() { armed = null; armHint.hidden = true; clearTimeout(armTimer); document.querySelectorAll('.armed').forEach(e => e.classList.remove('armed')); }
+function arm(key, x, y, text, el) { // true on the second tap of the same thing within 3 s
+  if (armed === key) { disarm(); return true; }
+  disarm(); armed = key; if (el) el.classList.add('armed');
+  armHint.textContent = text; armHint.hidden = false;
+  armHint.style.left = clamp(x, 70, innerWidth - 70) + 'px'; armHint.style.top = Math.max(y - 14, 60) + 'px';
+  armTimer = setTimeout(disarm, 3000); return false;
 }
 function selectPlace(i) {
   S.place = i; if (i !== null) { S.near = null; fitted = false; }
