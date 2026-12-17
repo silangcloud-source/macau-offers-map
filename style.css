@@ -274,7 +274,7 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .ko{--k:#8E8E93;--kt:#545458;--kb:#EFEFF1}
 .tag.kf,.tag.ks,.tag.ke,.tag.kt,.tag.ko{background:var(--kb);color:var(--kt)}
 .kc .ic{color:var(--k)}
-.chip.kc[aria-pressed=true]{background:var(--k);color:#fff}
+.chip.kc[aria-pressed=true]{background:var(--ink);color:#fff}
 .chip.kc[aria-pressed=true] .ic{color:#fff}
 .kd{display:inline-block;flex:none;width:10px;height:10px;border-radius:5px;background:var(--k)}
 .sxh h3 .kd{margin-right:8px;vertical-align:2px}
@@ -395,3 +395,13 @@ body[data-strip] #legend{display:none}
 .hcm .hgo.nv{margin-left:auto;background:#F2F2F7;color:#1C1C1E}
 .hcm .hgo.nv svg{color:#0A66D6}
 .hcm .hgo.nv+.hgo{margin-left:6px}
+
+/* quieter top bar: 全澳通用 is a plain button with a blue globe */
+.widep{color:var(--ink);background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.widep .ic{color:#0A66D6}
+.widep small{color:var(--sub)}
+.widep[aria-pressed=true]{color:#fff;background:var(--ink)}
+.widep[aria-pressed=true] .ic{color:#fff}
+/* photos live in the opened offer, not in the rows */
+.oph{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:2px 0 10px;background:#E5E5EA}
+.grp[data-g=small] .gt{display:none}

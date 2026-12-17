@@ -109,8 +109,9 @@ def kind_of(s):  # (category chip, icon)
     if re.search(r'門票|樂園|劇|表演|演出|戲院|電影|影滙之星|蒲點|躍薈', s): return '娛樂', 'ticket'
     if re.search(r'水療|SPA|Spa|美容|護理|按摩|Beauty|健身|抗衰|美甲|髮|攝影館|藝術|工作室', s): return '娛樂', 'sparkles'
     if re.search(r'珠寶|鐘錶|首飾', s): return '購物', 'gem'
-    if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|[Bb]ar|BAR|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋|(?<!奶)粉(?!底)|牛肉|越南|拉麵|壽司|串燒|鴨|雞', s): return '美食', 'utensils'
-    if re.search(r'商品|零售|購物|藥房|電器|超市|百貨|服飾|產品|商店|店|Sports|運動|數碼|攝影器材|時装|時裝|玉器|電腦|礦物|鞋|眼鏡|化妝|玩具|BABY|Baby|行$', s): return '購物', 'shopping-bag'
+    if re.search(r'^泰|泰式|泰國菜|許留山', s): return '美食', 'utensils'  # Thai places and dessert chains with no food word in the name
+    if re.search(r'餐|菜|食|飲|咖啡|[Cc]af[eé]|CAFE|茶|酒廊|酒吧|\b[Bb]ar\b|\bBAR\b|麵|餃|燒鵝|甜品|自助|火鍋|點心|廚|宴|軒|苑|閣|樓|坊|酒家|Lounge|LOUNGE|雪糕|蛋糕|麵包|餅|燒烤|排檔|飯|粥|海鮮|料理|烘焙|朱古力|咖喱|鍋|(?<!奶)粉(?!底)|牛肉|越南|拉麵|壽司|串燒|鴨|雞', s): return '美食', 'utensils'
+    if re.search(r'商品|零售|購物|藥房|電器|超市|百貨|服飾|產品|商店|店|Sports|運動|數碼|攝影器材|時装|時裝|玉器|電腦|礦物|鞋|眼鏡|化妝|純露|護膚|玩具|BABY|Baby|行$', s): return '購物', 'shopping-bag'
     return '其他', 'credit-card'
 
 # ---------- map places: one dot per building or venue (addresses within 25 m share it) ----------
@@ -200,13 +201,25 @@ def spot_out(s_):
     lab = '\n'.join(shops[:3]) + (f'\n+{len(shops) - 3} 間' if len(shops) > 3 else '') if p != 'v' and len(shops) > 1 else name
     return [round(s_['ll'][0], 6), round(s_['ll'][1], 6), p, name, lab]
 
+# A row's title is the shop, never the campaign or the company form: 麗斯數碼有限公司 → 麗斯數碼, 景福珠寶優惠 → 景福珠寶,
+# 新中央酒店（澳門） → 新中央酒店; a hotel's restaurant is named on its own, with the hotel as its venue.
+def title_of(name, venue):
+    t = re.sub(r'^[-－\s]+', '', name)
+    t = re.sub(r'\s*[（(]澳門[）)]$', '', t)
+    t = re.sub(r'有限公司$', '', t)
+    t = t.replace('賞味之旅', '餐廳')
+    if t.endswith('優惠'): t = subject_of(t) or t[:-2]
+    m = re.match(r'^(?:澳門)?(.{2,6}?酒店)(.{2,})$', t)
+    if not venue and m and '酒店' not in m.group(2): venue, t = m.group(1), m.group(2)
+    return t.strip(), venue
 rows = []
 for d in D:
     if True:
         name = str(d['活動名']).strip(); venue = ''
         if ' - ' in name: name = name.split(' - ')[-1].strip()
-        elif re.match(r'^[^\s-]{2,12}-[^\s]', name) and not name.startswith('Z '):
+        elif re.match(r'^[^\s-]{2,12}-\s*[^\s]', name) and not name.startswith('Z '):
             venue, name = name.split('-', 1)
+        name, venue = title_of(name.strip(), venue.strip())
         name = re.sub(r'^銀聯[•·]', '', name)
         summ = str(d['一句話簡介'] or '').strip()
         dist = [DFIX.get(x, x) for x in str(d['片區'] or '').split('、') if x]
@@ -216,7 +229,7 @@ for d in D:
         if d.get('類型') in CAT_NAMES: cat, icon = d['類型'], CAT_NAMES[d['類型']]
         else:
             cat, icon = kind_of(' '.join([str(d['活動名']), summ]) + (' 行' if re.search(r'行$', name) else ''))
-            if cat == '其他': cat, icon = kind_of(hay)
+            if cat == '其他': cat, icon = kind_of(re.sub(r'樓|閣|苑|坊|軒|宴', '', hay))
         tag, pct = tag_of(summ, str(d['活動名']))
         el, pt = pay_of(str(d['適用方式']))
         if '全澳' in dist and '二維碼' in str(d['適用方式']): icon = 'qr-code'

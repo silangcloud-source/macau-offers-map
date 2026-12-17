@@ -80,7 +80,7 @@ const photoKey = x => { const o = x.members ? x.members[0] : x; return x.members
 const photoHTML = (x, cls) => {
   const k = photoKey(x); if (!k) return '';
   const img = `<img src="${esc(PHOTOS[k].src)}" alt="" loading="lazy" decoding="async">`;
-  return cls === 'vph' ? img.replace('<img', '<img class="vph"') : `<span class="hph">${img}<em>${esc(k.replace(/^澳門(?=..)/, '').replace(/酒店$/, ''))}</em></span>`;
+  return cls === 'vph' || cls === 'oph' ? img.replace('<img', `<img class="${cls}"`) : `<span class="hph">${img}<em>${esc(k.replace(/^澳門(?=..)/, '').replace(/酒店$/, ''))}</em></span>`;
 };
 async function getJSON(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
 async function boot() {
@@ -144,7 +144,7 @@ function renderSum() {
   else t = cat || '全部優惠';
   if (wide) t = '全澳通用 · 這裡也可用';
   const own = S.q.trim() || S.place !== null || S.near || wide; // lists the chips don't count
-  $('#sum').hidden = !!S.sel && !isColl(S.sel) && !own && !cat; // an area's own list: its name is in the top bar
+  $('#sum').hidden = !!S.sel && !isColl(S.sel) && !own; // an area's own list: its name is in the top bar, its category in the chips
   $('#sum').innerHTML = `<b class="${cat && KEY[cat] ? 'k' + KEY[cat] : ''}">${t}</b>${own ? `<span>${n} 項</span>` : ''}`;
 }
 
@@ -213,9 +213,9 @@ function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = false; // the condition is in the opened offer
-  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${photoHTML(o, 'vph') || iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
+  return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
-<div class="ob">${o.b && adds(o) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
+<div class="ob">${photoHTML(o, 'oph')}${o.b && adds(o) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
 <dl><dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
 ${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
@@ -269,7 +269,7 @@ function fillGroup(det, all) {
   const list = GROUPS[det.dataset.g], gb = det.querySelector('.gb');
   if (!list || (gb.dataset.n && !all)) return;
   const n = all ? list.length : Math.min(CHUNK, list.length), inVenue = det.classList.contains('vg');
-  gb.innerHTML = list.slice(0, n).map(x => inVenue ? offerHTML(x, true) : itemHTML(x)).join('') + (n < list.length ? `<button class="more" type="button" data-act="more">顯示其餘 ${list.length - n} 項</button>` : '');
+  gb.innerHTML = (inVenue && !gb.dataset.n ? photoHTML({ members: list }, 'oph') : '') + list.slice(0, n).map(x => inVenue ? offerHTML(x, true) : itemHTML(x)).join('') + (n < list.length ? `<button class="more" type="button" data-act="more">顯示其餘 ${list.length - n} 項</button>` : '');
   gb.dataset.n = n;
 }
 // A venue's shops sharing one offer become one card (新濠天地 · 11 間餐廳), placed where the first of them sorts.
@@ -288,7 +288,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${photoHTML(g, 'vph') || iconHTML(o)}<span class="rt"><span class="tt">${g.members.some(m => m.hot) ? hotB({ hot: 1 }) : ''}${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${g.members.some(m => m.hot) ? hotB({ hot: 1 }) : ''}${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
