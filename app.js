@@ -107,6 +107,7 @@ async function boot() {
   if (isColl(S.sel)) setDetent('full', false); // opened straight at #away or a list
   render();
   initMap();
+  openShared();
 }
 
 /* ---------- rendering ---------- */
@@ -142,7 +143,9 @@ function renderSum() {
   else if (!S.sel) t = cat ? `全澳 · ${cat}` : '可用銀聯付款的澳門優惠';
   else t = cat || '全部優惠';
   if (wide) t = '全澳通用 · 這裡也可用';
-  $('#sum').innerHTML = `<b class="${cat && KEY[cat] ? 'k' + KEY[cat] : ''}">${t}</b><span>${n} 項</span>`;
+  const own = S.q.trim() || S.place !== null || S.near || wide; // lists the chips don't count
+  $('#sum').hidden = !!S.sel && !isColl(S.sel) && !own && !cat; // an area's own list: its name is in the top bar
+  $('#sum').innerHTML = `<b class="${cat && KEY[cat] ? 'k' + KEY[cat] : ''}">${t}</b>${own ? `<span>${n} 項</span>` : ''}`;
 }
 
 function renderChips() {
@@ -161,12 +164,17 @@ function renderChips() {
 }
 
 const dis = () => ic('chevron-right', 16, 2.6, 'dis');
+// 澳門南灣大馬路626號地下鋪 → 南灣大馬路; anything that is not a short street name gives way to the district
+function street(a) {
+  const s = a.replace(/^[^：:]{1,24}[：:]\s*/, '').replace(/^(澳門|氹仔|路環|路氹)\s*/, '').split(/[0-9０-９]/)[0].replace(/[\s,，、（(].*$/, '').trim();
+  return s.length >= 2 && s.length <= 10 ? s : '';
+}
 function placeOf(o) {
   if (o.x.length) return o.addr[0] || where(o);
   if (o.all) return '全澳';
   if (o.web) return '網上';
   if (o.resorts.length) return o.resorts[0];
-  if (S.sel && S.sel.type === 'district' && o.addr.length) { const a = o.addr[0].replace(/^[^：:]{1,24}[：:]\s*/, '').trim(); if (a) return a + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : ''); }
+  if (S.sel && S.sel.type === 'district' && o.addr.length) { const a = street(o.addr[0]); if (a) return a + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : ''); }
   const d = o.d.map(x => DIST[x].short);
   return d.length ? d.slice(0, 2).join('、') + (d.length > 2 ? ' 等' : '') : '地點見官方頁';
 }
@@ -207,9 +215,49 @@ function offerHTML(o, inVenue) {
   const sub = false; // the condition is in the opened offer
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${photoHTML(o, 'vph') || iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
-<div class="ob">${o.b && (!sub || o.b.length > 16) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
-<dl><dt>活動期</dt><dd>${o.s ? `${fmt(o.s)} – ${fmt(o.e)}` : `即日至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
-<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
+<div class="ob">${o.b && adds(o) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
+<dl><dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
+${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
+}
+
+// 帶我去: the phone's own maps app, at the branch nearest to what the visitor is looking at
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/i.test(navigator.userAgent);
+function spotOf(o) {
+  if (!o.pl || !o.pl.length) return null;
+  if (S.place !== null && o.pl.includes(S.place)) return PL[S.place];
+  const ref = S.me || (S.near && S.near.c);
+  return PL[ref ? o.pl.reduce((b, i) => metres(PL[i].ll, ref) < metres(PL[b].ll, ref) ? i : b, o.pl[0]) : o.pl[0]];
+}
+function navLink(o, cls) {
+  const p = spotOf(o); if (!p) return '';
+  const ll = `${p.ll[1].toFixed(6)},${p.ll[0].toFixed(6)}`, name = o.sj || p.name || o.n;
+  const href = IOS ? `https://maps.apple.com/?daddr=${ll}&q=${encodeURIComponent(name)}`
+    : ANDROID ? `geo:${ll}?q=${ll}(${encodeURIComponent(name)})` : `https://www.google.com/maps/dir/?api=1&destination=${ll}`;
+  return `<a class="${cls}" href="${esc(href)}"${ANDROID ? '' : ' target="_blank" rel="noopener noreferrer"'}>${ic('navigation-2', cls === 'act' ? 17 : 13, 2.4)}帶我去</a>`;
+}
+const actsHTML = o => `<div class="acts">${navLink(o, 'act')}<button class="act" type="button" data-act="share" data-id="${esc(o.id)}">${ic('share', 17, 2.4)}分享</button></div>`;
+async function shareOffer(id) {
+  const o = BY_ID[id]; if (!o) return;
+  const url = `${location.origin}${location.pathname}?o=${encodeURIComponent(id)}`;
+  const text = o.n + (o.t && !WEAK.test(o.t) ? `｜${o.t}` : '');
+  if (navigator.share) { try { await navigator.share({ title: '澳門著數地圖', text, url }); } catch (e) { /* closed by the visitor */ } return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); toast('share', '已複製連結，可以貼給朋友'); }
+  catch (e) { toast('share', url); }
+}
+// a shared link (?o=id) opens that offer in its place
+function openShared() {
+  const id = Q.get('o'), o = id && BY_ID[id]; if (!o) return;
+  try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {}
+  if (o.x.length) navigate(AWAY); else if (o.d.length) navigate({ type: 'district', name: o.d[0] }); else { qi.value = o.n; S.q = o.n; $('#qx').hidden = false; render(); }
+  if (S.cat !== 'all') { S.cat = 'all'; render(); }
+  setDetent('half');
+  setTimeout(() => {
+    let d = list.querySelector(`details.offer[data-id="${CSS.escape(id)}"]`);
+    if (!d) { const g = o.vg != null && list.querySelector(`details.vg[data-vg="${o.vg}"]`) || [...list.querySelectorAll('details.grp:not([open])')].find(g => (GROUPS[g.dataset.g] || []).some(x => x === o || (x.members || []).includes(o)));
+      if (g) { g.open = true; fillGroup(g, true); d = list.querySelector(`details.offer[data-id="${CSS.escape(id)}"]`); } }
+    if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start', behavior: 'auto' }), 300); }
+  }, 350);
 }
 
 const CHUNK = 12;
@@ -250,11 +298,6 @@ const byEnd = (a, b) => a.left - b.left || (a.v || a.n).localeCompare(b.v || b.n
 function emptyHTML(icon, title, text, btn) {
   return `<div class="empty"><span class="tile">${ic(icon, 22, 2)}</span><b>${title}</b><span>${text}</span>${btn || ''}</div>`;
 }
-function batchLine(items) {
-  const n = BATCH ? items.filter(o => o.e === BATCH).length : 0, left = BATCH ? dayN(BATCH) - dayN(TODAY) : 99;
-  if (n < 5 || left > 45) return '';
-  return `<p class="batch">${ic('clock', 15, 2.4)}<span>${n} 項優惠${left <= 0 ? '今日結束' : left === 1 ? '明日結束' : ` ${fmt(BATCH)}結束，還有 ${left} 天`}</span></p>`;
-}
 function payCard() {
   if (PREF === 'all') return '';
   if (PREF) return '';
@@ -288,10 +331,10 @@ function hcHTML(x) {
 function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
-  const cond = o.b && norm(o.b) !== norm(o.n) ? o.b : '';
+  const cond = o.b && adds(o) && norm(o.b) !== norm(o.n) ? o.b : '';
   const ph = photoHTML(x, 'hph');
   return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
-<div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span><a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
+<div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
   const all = arrange(items), top = all.slice(0, 8);
@@ -301,21 +344,11 @@ function hrow(key, title, items, more, k) {
 }
 const seeAll = (attr, n) => `<button type="button" ${attr}>${n} 項${ic('chevron-right', 14, 2.6)}</button>`;
 // The start page answers "what is worth a look" before "where": the best savings, then each kind of offer, then the areas.
+// The start page carries only what is worth a look: HOT, the one card question, and the way to 澳門以外.
+// Categories are the chips at the top, places are the map; rows repeating them were cut.
 function startHTML(items) {
-  const pick = k => items.filter(LISTS[k].test).sort(k === 'soon' ? (a, b) => usable(b) - usable(a) || byEnd(a, b) : byValue);
-  const soon = pick('soon'), best = pick('best'), free = pick('free'), hot = pick('hot');
-  const fr = free.length ? hrow('free', LISTS.free.name, free, seeAll('data-sel="list:free"', free.length)) : '';
-  // offers come first; the card question follows the first row
-  const rows = [];
-  if (hot.length) rows.push(hrow('hot', LISTS.hot.name, hot, seeAll('data-sel="list:hot"', hot.length)));
-  if (soon.length) rows.push(hrow('soon', LISTS.soon.name, soon, seeAll('data-sel="list:soon"', soon.length)));
-  if (PREF === 'other' && fr) rows.push(fr);
-  if (best.length) rows.push(hrow('best', LISTS.best.name, best, seeAll('data-sel="list:best"', best.length)));
-  rows.splice(Math.min(1, rows.length), 0, payCard());
-  let h = batchLine(items) + rows.join('');
-  for (const [c] of CATS) { const l = items.filter(o => o.cat === c).sort(byValue); if (l.length) h += hrow('c' + KEY[c], c, l, seeAll(`data-cat="${c}"`, l.length), KEY[c]); }
-  if (PREF !== 'other') h += fr;
-  return h + awayCard(); // areas: the map's badges already do that
+  const hot = items.filter(LISTS.hot.test).sort(byValue);
+  return (hot.length ? hrow('hot', LISTS.hot.name, hot, seeAll('data-sel="list:hot"', hot.length)) : '') + payCard() + awayCard();
 }
 // A district's list, split by category with a coloured heading for each
 function bySections(rest) {
@@ -399,7 +432,9 @@ function renderList() {
     const ref = S.near ? S.near.c : S.byMe && S.me ? S.me : null, order = ref ? (a, b) => usable(b) - usable(a) || far(a, ref) - far(b, ref) || byValue(a, b) : byValue;
     const soon = items.filter(LISTS.soon.test).sort(byEnd), rest = items.filter(o => !LISTS.soon.test(o)).sort(order);
     if (soon.length) h += `<div class="card">` + group('soon', 'clock', '快將結束', arrange(soon), true, true) + `</div>`;
-    if (rest.length) h += bySections(rest);
+    const small = o => o.p != null && o.p < 10 && !o.hot, big = rest.filter(o => !small(o)), tiny = rest.filter(small);
+    if (big.length) h += bySections(big);
+    if (tiny.length) h += `<div class="card">` + group('small', 'list', '小優惠 · 省不到一成', arrange(tiny), false) + `</div>`;
   }
   L.innerHTML = h + footHTML();
   L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
@@ -451,6 +486,7 @@ document.addEventListener('click', e => {
   else if (a === 'close') closeSel();
   else if (a === 'filters') openFilters();
   else if (a === 'about') openAbout();
+  else if (a === 'share') shareOffer(b.dataset.id);
   else if (a === 'place-clear') selectPlace(null);
   else if (a === 'near-clear') { S.near = null; render(); list.scrollTop = 0; }
   else if (a === 'near') listNear();
@@ -818,7 +854,7 @@ function updateMarkers() {
   const base = ALL.filter(o => passF(o) && passCat(o));
   shownMode = markerMode();
   const [far, dots] = shownMode.split(',').map(v => v === 'true');
-  $('#legend').hidden = !dots || !PL.length;
+  $('#legend').hidden = true; // the names on the map say what each dot is
   const show = shown = [];
   for (const m of MK.area) {
     const n = base.filter(o => o.ar.includes(m.name)).length;

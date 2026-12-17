@@ -259,6 +259,7 @@ details[open]>summary .dis{transform:rotate(-90deg)}
 .mt .km{flex:none;font-weight:600;color:#0A6CD6}
 
 /* the sheet's own line: what the list holds */
+#sum[hidden]{display:none}
 #sum{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 20px 8px;min-height:32px}
 #sum b{font-size:17px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sum b[class]{color:var(--kt)}
@@ -385,3 +386,12 @@ body[data-strip] #legend{display:none}
 .widep[aria-pressed=true]{color:#fff;background:#0A66D6;box-shadow:none}
 .widep[aria-pressed=true] small{color:rgba(255,255,255,.85)}
 @media (max-width:380px){.bt b{font-size:15px}.widep{padding:0 9px;font-size:12.5px}.widep svg{display:none}}
+
+/* 帶我去 / 分享 in an opened offer */
+.ob .acts{display:flex;gap:10px;margin:12px 0 10px}
+.ob .act{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:42px;border-radius:12px;background:#F2F2F7;color:#1C1C1E;font:600 15px/1 inherit;text-decoration:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ob .act:active{background:#E5E5EA}
+.ob .act svg{color:#0A66D6}
+.hcm .hgo.nv{margin-left:auto;background:#F2F2F7;color:#1C1C1E}
+.hcm .hgo.nv svg{color:#0A66D6}
+.hcm .hgo.nv+.hgo{margin-left:6px}
