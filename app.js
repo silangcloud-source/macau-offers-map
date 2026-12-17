@@ -1449,12 +1449,12 @@ function homeShell() {
   hq.addEventListener('keydown', e => { if (e.key === 'Enter') { hq.blur(); toFeed(); } });
 }
 // The 專題 as a banner that turns by itself (not with reduced motion, not while touched or off screen).
-// Pictures: illustrations drawn for this site, with no words in them; every word and number on a slide is live text.
+// Pictures drawn for this site carry only the fixed headline; the number that changes week to week is a live sticker on top.
 const BANNERS = [
-  { k: 'soon', bg: '#F4E6CC', fg: '#1E2A44', ac: '#E0482B', kick: '限時', title: () => '快將結束', sub: n => `${n} 項優惠一星期內結束` },
-  { k: 'hot', img: 'deals', bg: '#D8402A', fg: '#FFF6E8', ac: '#1B1B1F', kick: '折扣榜', title: (n, best) => best ? `低至${best.t.replace('低至', '')}` : '折扣最多', sub: n => `${n} 項大折扣，由高至低排好` },
-  { k: 'free', img: 'anycard', bg: '#17695F', fg: '#FFF6E8', ac: '#F07D5E', kick: '不限中銀卡', title: () => '銀聯卡都能用', sub: n => `${n} 項優惠，用任何銀聯卡` },
-  { k: 'away', bg: '#26508F', fg: '#FFF6E8', ac: '#F0913A', kick: '澳門以外', title: () => '出門在外', sub: n => `${n} 項：內地、香港、海外消費與取錢` },
+  { k: 'soon', bg: 'linear-gradient(110deg,#FF6A00,#E8173F)', deep: '#B3122F', kick: '限時', title: '快將結束', big: n => ['最後', n, '項'], sub: () => '一星期內結束，把握機會' },
+  { k: 'hot', img: 'deals', bg: 'linear-gradient(110deg,#D90F2A,#7A0620)', deep: '#7A0620', kick: '折扣榜', title: '折扣最多', big: (n, best) => best ? ['低至', best.t.replace(/^低至/, '').replace(/折$/, ''), '折'] : ['', n, '項'], sub: n => `${n} 項大折扣，由高至低排好` },
+  { k: 'free', img: 'anycard', bg: 'linear-gradient(110deg,#00A37A,#035E5A)', deep: '#035E5A', kick: '不限中銀卡', title: '銀聯卡都能用', big: n => ['', n, '項優惠'], sub: () => '用任何銀聯卡即可參加' },
+  { k: 'away', bg: 'linear-gradient(110deg,#1E9BFF,#1239B5)', deep: '#1239B5', kick: '澳門以外', title: '出門在外', big: n => ['', n, '項優惠'], sub: () => '內地・香港・海外消費與取錢' },
 ];
 let banI = 0, banT = 0, banHold = 0;
 function renderTopics() {
@@ -1462,8 +1462,9 @@ function renderTopics() {
   const slides = BANNERS.map(b => {
     const f = H_TOPICS.find(t => t[0] === b.k)[2], l = base.filter(f); if (!l.length) return '';
     const best = b.k === 'hot' ? l.filter(o => /折$/.test(o.t || '')).sort((a, c) => (c.p ?? -1) - (a.p ?? -1))[0] : null;
-    return `<button class="ban-s" type="button" data-topic="${b.k}" style="--bg:${b.bg};--fg:${b.fg};--ac:${b.ac}" aria-pressed="${H.topic === b.k || (b.k === 'away' && H.area === 'away')}">
-<img src="img/banner/${b.img || b.k}.webp" alt="" decoding="async"${b.k === 'soon' ? '' : ' loading="lazy"'}><span class="ban-x"><em>${b.kick}</em><b>${esc(b.title(l.length, best))}</b><span>${esc(b.sub(l.length))}</span><i>去看看${ic('chevron-right', 13, 3)}</i></span></button>`;
+    const [pre, num, post] = b.big(l.length, best);
+    return `<button class="ban-s" type="button" data-topic="${b.k}" style="--bg:${b.bg};--deep:${b.deep}" aria-pressed="${H.topic === b.k || (b.k === 'away' && H.area === 'away')}" aria-label="${esc(`${b.kick}：${b.title}，${pre}${num}${post}`)}">
+<img src="img/banner/${b.img || b.k}.webp?v=3" alt="" decoding="async"${b.k === 'soon' ? '' : ' loading="lazy"'}><span class="ban-st" aria-hidden="true">${pre ? `<small>${pre}</small>` : ''}<b>${esc(num)}</b><small>${esc(post)}</small></span></button>`;
   }).filter(Boolean);
   el.className = 'ban'; el.setAttribute('aria-roledescription', 'carousel'); el.setAttribute('aria-label', '專題');
   el.innerHTML = `<div class="ban-t">${slides.join('')}</div>${slides.length > 1 ? `<div class="ban-d" aria-hidden="true">${slides.map((_, i) => `<i${i === 0 ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}`;
@@ -1476,7 +1477,6 @@ function renderTopics() {
   }); }, { passive: true });
   function dots() {
     const bd = el.querySelector('.ban-d'), sl = tr.children[banI]; if (!bd || !sl) return;
-    bd.style.color = sl.style.getPropertyValue('--fg');
     bd.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === banI));
   }
   dots();

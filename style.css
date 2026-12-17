@@ -508,21 +508,20 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 #hgrid button>span{display:grid;place-items:center;width:44px;height:44px}
 #hgrid .c3d{width:38px;height:38px}
 #hgrid button:active{background:#F4F4F2}
-/* banner */
-.ban{position:relative;padding:10px 12px 0;background:#F4F4F2}
-.ban-t{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:12px}
+/* banner — full width, like a deals app's ads. The picture carries the fixed headline; the live number is a sticker. */
+.ban{position:relative;background:#F4F4F2}
+.ban-t{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .ban-t::-webkit-scrollbar{display:none}
-.ban-s{position:relative;flex:0 0 100%;scroll-snap-align:start;aspect-ratio:12/5;max-height:220px;overflow:hidden;background:var(--bg);color:var(--fg);text-align:left}
-.ban-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:right center}
-.ban-x{position:absolute;left:0;top:0;bottom:0;width:50%;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:0 0 0 16px}
-.ban-x em{align-self:flex-start;font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.08em;padding:2px 6px;border-radius:3px;background:var(--ac);color:var(--bg)}
-.ban-x b{font-size:clamp(19px,5.6vw,27px);font-weight:900;line-height:1.12;letter-spacing:-.01em;margin-top:2px}
-.ban-x>span{font-size:12.5px;line-height:1.35;opacity:.86}
-.ban-x i{display:inline-flex;align-items:center;gap:1px;align-self:flex-start;margin-top:6px;font-style:normal;font-size:12.5px;font-weight:700;border-bottom:1.5px solid currentColor;padding-bottom:1px}
-.ban-s[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--ac)}
-.ban-d{position:absolute;right:22px;bottom:8px;display:flex;gap:4px}
-.ban-d i{width:6px;height:3px;border-radius:2px;background:currentColor;opacity:.35;transition:width .25s}
-.ban-d i.on{width:14px;opacity:.9}
+.ban-s{position:relative;flex:0 0 100%;scroll-snap-align:start;aspect-ratio:1080/384;max-height:240px;overflow:hidden;background:var(--bg)}
+.ban-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+.ban-st{position:absolute;left:3.5%;bottom:5%;display:flex;align-items:baseline;gap:1px;padding:1px 8px 2px;border-radius:8px 3px 8px 3px;
+  background:linear-gradient(180deg,#FFE766,#FFC21A);color:#B0101E;border:1.5px solid #fff;transform:rotate(-4deg);box-shadow:0 2px 0 #8A0C18,0 4px 10px rgba(0,0,0,.25);font-weight:900;line-height:1.05}
+.ban-st b{font-size:clamp(17px,5.2vw,24px);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ban-st small{font-size:clamp(10.5px,3vw,13px);font-weight:900}
+.ban-s[aria-pressed=true]::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 3px #FFE14D}
+.ban-d{position:absolute;left:0;right:0;bottom:7px;display:flex;justify-content:center;gap:4px;pointer-events:none}
+.ban-d i{width:5px;height:5px;border-radius:3px;background:#fff;opacity:.55;transition:width .25s}
+.ban-d i.on{width:14px;opacity:1}
 /* filter row: plain words, not pills */
 #hbar{position:sticky;top:0;z-index:3;background:#fff;padding:0 6px;margin-top:10px;box-shadow:0 .5px 0 #E2E0DA}
 .hbr{display:flex}
