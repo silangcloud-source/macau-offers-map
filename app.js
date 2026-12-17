@@ -309,11 +309,6 @@ const byEnd = (a, b) => a.left - b.left || (a.v || a.n).localeCompare(b.v || b.n
 function emptyHTML(icon, title, text, btn) {
   return `<div class="empty"><span class="tile">${ic(icon, 22, 2)}</span><b>${title}</b><span>${text}</span>${btn || ''}</div>`;
 }
-function payCard() {
-  if (PREF === 'all') return '';
-  if (PREF) return '';
-  return `<div class="card pay"><b>你有中國銀行澳門的銀聯卡嗎？</b><div class="opts"><button type="button" data-pref="boc">有</button><button type="button" data-pref="other">沒有</button><button type="button" data-pref="all">都看看</button></div></div>`;
-}
 function section(k, l) {
   const top = arrange(l).slice(0, 3);
   return `<section class="sx"><div class="sxh"><h3>${LISTS[k].name}</h3>${l.length > top.length || top.some(x => x.members) ? `<button type="button" data-sel="list:${k}">看全部 ${l.length} 項${ic('chevron-right', 14, 2.6)}</button>` : ''}</div><div class="card">${top.map(itemHTML).join('')}</div></section>`;
@@ -377,11 +372,11 @@ function hrow(key, title, items, more, k) {
 }
 const seeAll = (attr, n) => `<button type="button" ${attr}>${n} 項${ic('chevron-right', 14, 2.6)}</button>`;
 // The start page answers "what is worth a look" before "where": the best savings, then each kind of offer, then the areas.
-// The start page carries only what is worth a look: HOT, the one card question, and the way to 澳門以外.
+// The start page carries only what is worth a look: HOT and the way to 澳門以外 (the card question lives in the filters).
 // Categories are the chips at the top, places are the map; rows repeating them were cut.
 function startHTML(items) {
   const hot = items.filter(LISTS.hot.test).sort(byValue);
-  return (hot.length ? hrow('hot', LISTS.hot.name, hot, seeAll('data-sel="list:hot"', hot.length)) : '') + payCard() + awayCard();
+  return (hot.length ? hrow('hot', LISTS.hot.name, hot, seeAll('data-sel="list:hot"', hot.length)) : '') + awayCard();
 }
 // A district's list, split by category with a coloured heading for each
 function bySections(rest) {
