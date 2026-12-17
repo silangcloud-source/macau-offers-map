@@ -411,3 +411,32 @@ body[data-strip] #legend{display:none}
 /* the shop name leads: bigger and heavier than the offer line under it, which steps back to a softer grey-ink */
 .row .rt .tt{font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:22px}
 .rt .sb{color:#48484A;font-weight:400;font-size:14px;line-height:19px;margin:2px 0 3px}
+/* 總覽: a whole-to-parts tree */
+.vw{margin:2px 0 12px}
+.tree{padding:2px 0 6px}
+.tree ul{list-style:none;margin:0;padding:0 0 0 16px}
+.tree ul.t0{padding:0}
+.tree li{position:relative;padding:4px 0 4px 14px}
+.tree ul.t0>li{padding-left:0}
+.tree ul ul>li::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1.5px solid #D1D1D6}
+.tree ul ul>li:last-child::before{bottom:auto;height:24px}
+.tree ul ul>li::after{content:"";position:absolute;left:0;top:24px;width:12px;border-top:1.5px solid #D1D1D6}
+.tn>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 12px 6px 8px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.08);list-style:none;cursor:pointer}
+.tn>summary::-webkit-details-marker,.tl>summary::-webkit-details-marker{display:none}
+.tn>summary>svg{flex:none;color:var(--sub);transition:transform .2s}
+.tn[open]>summary>svg{transform:rotate(90deg)}
+.tn .tx{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:16px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tn .tx b{font-weight:700}
+.tn.troot>summary .tx{font-size:18px}
+.tn em{font-style:normal;font-size:13px;color:var(--sub)}
+.tn .tb{flex:none;font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--fill);color:var(--ink)}
+.tn .kd{width:9px;height:9px;border-radius:50%;background:var(--k);flex:none}
+.tl>summary{display:flex;align-items:center;gap:10px;padding:7px 4px 7px 10px;border-left:3px solid var(--k);list-style:none;cursor:pointer}
+.tl .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tl .tx b{font-size:15px;font-weight:700;line-height:20px}
+.tl .tx small{font-size:13px;color:var(--sub);line-height:18px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.tl[open]>summary{background:var(--kb)}
+.tlb{margin:4px 0 6px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06);overflow:hidden}
+.tl .tx{text-align:left;align-items:flex-start;white-space:normal}
+.tl .tx b,.tl .tx small{text-align:left;white-space:normal;word-break:break-word}
+.tlb .rt .sb{display:none}

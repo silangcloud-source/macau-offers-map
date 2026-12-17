@@ -437,6 +437,8 @@ function renderList() {
     // a place or district: what ends soon first, then everything by how much it saves (no split by who runs the offer)
     // near the visitor or the spot they listed, the closest come first; otherwise the biggest saving
     const ref = S.near ? S.near.c : S.byMe && S.me ? S.me : null, order = ref ? (a, b) => usable(b) - usable(a) || far(a, ref) - far(b, ref) || byValue(a, b) : byValue;
+    h += viewSeg();
+    if (VIEW === 'tree') { L.innerHTML = h + treeHTML(items) + footHTML(); return; }
     const soon = items.filter(LISTS.soon.test).sort(byEnd), rest = items.filter(o => !LISTS.soon.test(o)).sort(order);
     if (soon.length) h += `<div class="card">` + group('soon', 'clock', '快將結束', arrange(soon), true, true) + `</div>`;
     const small = o => o.p != null && o.p < 10 && !o.hot, big = rest.filter(o => !small(o)), tiny = rest.filter(small);
@@ -446,6 +448,38 @@ function renderList() {
   L.innerHTML = h + footHTML();
   L.querySelectorAll('.grp[open]').forEach(d => fillGroup(d));
   L.querySelectorAll('.grp[data-g^=m]>summary').forEach(x => x.hidden = true);
+}
+// 總覽: the same offers as a tree, whole to parts — the area, then its resorts (or its categories), then what each offer gives.
+// Shops sharing one offer (倫敦人's ten restaurants, 滿500送100券) are one line; opening it lists the shops as ordinary rows.
+let VIEW = 'list'; try { VIEW = localStorage.getItem('mm-view') === 'tree' ? 'tree' : 'list'; } catch (e) {}
+const viewSeg = () => `<div class="seg vw" role="group" aria-label="顯示方式"><button type="button" data-act="view" data-v="list" aria-pressed="${VIEW === 'list'}">列表</button><button type="button" data-act="view" data-v="tree" aria-pressed="${VIEW === 'tree'}">總覽</button></div>`;
+function setView(v) { VIEW = v; try { localStorage.setItem('mm-view', v); } catch (e) {} renderList(); }
+const venueOf = o => o.resorts[0] || o.v || '';
+const bestOf = l => l.reduce((b, o) => (o.p ?? -1) > (b.p ?? -1) ? o : b, l[0]);
+const by = (l, f) => l.reduce((m, o) => { const k = f(o); (m.get(k) || m.set(k, []).get(k)).push(o); return m; }, new Map());
+function tnode(label, l, inner, open, cls = '') {
+  const b = bestOf(l), t = b.t && b.t !== '優惠' ? b.t : '';
+  return `<li><details class="tn${cls}"${open ? ' open' : ''}><summary>${ic('chevron-right', 15, 2.6)}<span class="tx">${label}</span><em>${l.length}</em>${t ? `<span class="tb">最抵 ${esc(t)}</span>` : ''}</summary><ul>${inner}</ul></details></li>`;
+}
+function tleaves(l) {
+  const g = [...by(l, o => norm(o.b) + '|' + (o.t || '')).values()].sort((a, b) => (b[0].hot || 0) - (a[0].hot || 0) || (b[0].p ?? -1) - (a[0].p ?? -1) || b.length - a.length);
+  return g.map(m => { const o = m[0];
+    return `<li><details class="tl k${kOf(o)}"><summary><span class="tx"><b>${hotB(o)}${esc(o.b || o.t || '優惠')}</b><small>${m.length > 1 ? `${m.length} 間：` : ''}${esc(m.map(x => x.n).join('、'))}</small></span>${tagHTML(o)}</summary><div class="tlb">${m.map(x => offerHTML(x)).join('')}</div></details></li>`; }).join('');
+}
+function tcats(l, flat) {
+  const g = [...by(l, o => KEY[o.cat] ? o.cat : '其他').entries()].sort((a, b) => b[1].length - a[1].length);
+  if (g.length < 2 && !flat) return tleaves(l);
+  return g.map(([c, m], i) => tnode(`<i class="kd k${KEY[c] || 'o'}"></i>${c}`, m, tleaves(m), flat && i === 0, ' tc')).join('');
+}
+function treeHTML(items) {
+  const name = S.place !== null ? (PL[S.place].name || '這個地點') : S.near ? '地圖上這一帶' : S.sel.name;
+  const withV = items.filter(venueOf), byVenue = withV.length >= 0.4 * items.length && new Set(withV.map(venueOf)).size > 1;
+  let inner;
+  if (byVenue) {
+    const g = [...by(withV, venueOf).entries()].sort((a, b) => b[1].length - a[1].length), rest = items.filter(o => !venueOf(o));
+    inner = g.map(([v, m], i) => tnode(`<b>${esc(v)}</b>`, m, tcats(m), i === 0)).join('') + (rest.length ? tnode('<b>街上商戶</b>', rest, tcats(rest, true), false) : '');
+  } else inner = tcats(items, true);
+  return `<div class="tree"><ul class="t0">${tnode(`<b>${esc(name)}</b>`, items, inner, true, ' troot')}</ul></div>`;
 }
 function awayCard() { // the way into 澳門以外, at the end of the start page
   const g = ALL.filter(o => o.x.length && passF(o) && passCat(o));
@@ -492,6 +526,7 @@ document.addEventListener('click', e => {
   if (a === 'more') fillGroup(b.closest('details'), true);
   else if (a === 'close') closeSel();
   else if (a === 'filters') openFilters();
+  else if (a === 'view') setView(b.dataset.v);
   else if (a === 'about') openAbout();
   else if (a === 'share') shareOffer(b.dataset.id);
   else if (a === 'place-clear') selectPlace(null);
