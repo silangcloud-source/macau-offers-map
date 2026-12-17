@@ -677,15 +677,19 @@ async function initMap() {
     map = new maplibregl.Map({
       container: 'map', style: style || liteStyle(), bounds: GEO.macau, fitBoundsOptions: { padding: pads() },
       minZoom: 9.5, maxZoom: lite ? 15.5 : 18, attributionControl: false,
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 2), // 3x phones would draw 2.25x the pixels for no visible gain
-      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 100,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, ANDROID && (navigator.deviceMemory || 8) <= 4 ? 1.5 : 2), // 3x phones would draw 2.25x the pixels for no visible gain; small Android phones draw less still
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: 220, transformConstrain: constrainView, // labels fade in and out as you pinch instead of blinking
       // Chinese labels come pre-drawn with the site (map/glyphs, tools/bundle_glyphs.py): drawing them on the phone froze zooming.
       // The plain outline map has no glyph files, so it keeps the phone's own font.
       localIdeographFontFamily: lite ? "'PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif" : false
     });
   } catch (e) { console.warn(e); mapProblem(); return; }
   map.touchZoomRotate.disableRotation(); map.keyboard.disableRotation();
-  lockZoom(); map.on('move', keepInMacau); map.on('moveend', () => { autoUntil = 0; resetSlack(); }); addEventListener('resize', lockZoom);
+  lockZoom();
+  // a finger (or wheel) on the map: the lock gives a little until the move, inertia included, has ended
+  for (const t of ['touchstart', 'mousedown', 'wheel']) map.getCanvasContainer().addEventListener(t, () => { gesture = true; }, { passive: true, capture: true });
+  map.on('movestart', e => { if (e.originalEvent) fingerMoved = true; });
+  map.on('moveend', () => { gesture = false; if (fingerMoved) { fingerMoved = false; if (springBack()) return; } autoUntil = 0; resetSlack(); }); addEventListener('resize', lockZoom);
   window.__map = map;
   map.on('style.load', () => { if (!lite) restyle(); ownLayers(); placeLayers(); syncSelLayer(); });
   map.on('click', e => {
@@ -709,44 +713,77 @@ async function initMap() {
   if (S.sel) fly();
 }
 // The map stays on Macau. The lock is worked out for the half-height list, so moving the list never shifts the map.
-let lockV = null, slackX = 0, slackY = 0, clamping = false, autoUntil = 0;
-function lockZoom() {
-  const top = topInset(), bottom = Math.max(innerHeight - Math.min(heights().half, innerHeight * 0.62) - 56, top + 120);
-  lockV = { top, bottom };
-  const c = map.cameraForBounds(GEO.macau, { padding: { top, bottom: innerHeight - bottom, left: 28, right: 28 } });
-  if (c) map.setMinZoom(Math.max(9.5, c.zoom - 0.02)); // no zooming out past the whole of Macau
-  resetSlack();
-}
-function lockRange() {
-  // The view stays over Macau. Zoomed in, up to 20% of it may show past Macau's edge; that allowance shrinks to nothing as the
-  // view grows to Macau's size, and a view wider than Macau keeps Macau centred. So the overview cannot be dragged at all.
-  const W = map.getCanvas().clientWidth, a = map.unproject([0, lockV.top]), b = map.unproject([W, lockV.bottom]);
+// It runs inside the map engine (transformConstrain), so it never interrupts a finger: re-centring the map from a 'move'
+// handler stopped the pinch on every frame, which made zooming feel stiff. Under a finger the view may stretch a little past
+// the lock (pinching out past Macau's size, dragging past its edge) against a growing resistance, and eases back on release.
+let lockV = null, slackX = 0, slackY = 0, autoUntil = 0, gesture = false, fingerMoved = false, lockCam = null, lockMinZ = 9.5;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const mX = lng => (lng + 180) / 360, mY = lat => (180 - 180 / Math.PI * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360))) / 360;
+const iX = x => x * 360 - 180, iY = y => 360 / Math.PI * Math.atan(Math.exp((180 - y * 360) * Math.PI / 180)) - 90;
+const rubber = (o, S) => Math.sign(o) * S * (1 - Math.exp(-Math.abs(o) / S));
+const outBy = (v, [lo, hi]) => v < lo ? v - lo : v > hi ? v - hi : 0;
+function lockRange(x, y, z) {
+  // In Mercator units. The view stays over Macau. Zoomed in, up to 20% of it may show past Macau's edge; that allowance shrinks
+  // to nothing as the view grows to Macau's size, and a view wider than Macau keeps Macau centred.
+  const ws = 512 * Math.pow(2, z), { W, H, top, bottom } = lockV, sx = W / ws, sy = (bottom - top) / ws;
   const [[x0, y0], [x1, y1]] = GEO.macau;
-  const rng = (lo, hi, p, q) => {
-    const span = q - p, B = hi - lo, sl = span * 0.2 * clamp((B - span) / (0.5 * B), 0, 1), m = lo + span / 2 - sl, n = hi - span / 2 + sl;
+  const rng = (lo, hi, span) => {
+    const B = hi - lo, sl = span * 0.2 * clamp((B - span) / (0.5 * B), 0, 1), m = lo + span / 2 - sl, n = hi - span / 2 + sl;
     return m <= n ? [m, n] : [(lo + hi) / 2, (lo + hi) / 2];
   };
-  return { cx: (a.lng + b.lng) / 2, cy: (a.lat + b.lat) / 2, rx: rng(x0, x1, a.lng, b.lng), ry: rng(y0, y1, b.lat, a.lat) };
+  return { cx: x, cy: y + ((top + bottom) / 2 - H / 2) / ws, rx: rng(mX(x0), mX(x1), sx), ry: rng(mY(y1), mY(y0), sy), sx, sy };
 }
-const outBy = (v, [lo, hi]) => v < lo ? v - lo : v > hi ? v - hi : 0;
-function resetSlack() { // accept where the map is now (a flight to a district at Macau's edge may end a little past the range)
-  if (!map || !lockV) return;
-  const r = lockRange(); slackX = outBy(r.cx, r.rx); slackY = outBy(r.cy, r.ry);
-}
-function keepInMacau() { // never let the view drift further out than it was; tighten as it comes back in
-  if (clamping || !map || !lockV || performance.now() < autoUntil) return;
-  const r = lockRange();
-  const fix = (v, sl) => { // [move by, new slack]
+// Under a finger the engine hands us the last view we returned plus the finger's move, so the finger's own path is rebuilt
+// (raw) and only then pulled back: a rubber band, not a wall that each frame of the pinch pushes against again.
+let raw = null, ret = null;
+function constrainView(ll, zoom) { // never let the view drift further out than it was; tighten as it comes back in
+  if (!lockV || performance.now() < autoUntil) { raw = ret = null; return { center: ll, zoom }; }
+  let x = mX(ll.lng), y = mY(ll.lat), z = zoom;
+  if (gesture) {
+    if (raw && ret && Math.abs(z - ret.z) < 4) { raw.x += x - ret.x; raw.y += y - ret.y; raw.z += z - ret.z; } else raw = { x, y, z };
+    ({ x, y, z } = raw);
+  } else raw = null;
+  if (z < lockMinZ) z = gesture ? lockMinZ - rubber(lockMinZ - z, 0.4) : lockMinZ;
+  const r = lockRange(x, y, z);
+  const fix = (v, sl, S) => { // [move by, new slack]
     if (!v) return [0, 0];
     const same = Math.sign(v) === Math.sign(sl);
     if (same && Math.abs(v) <= Math.abs(sl)) return [0, v];
-    return same ? [sl - v, sl] : [-v, 0];
+    const base = same ? sl : 0, o = v - base;
+    return [gesture ? rubber(o, S) - o : -o, base];
   };
-  const [dx, sx] = fix(outBy(r.cx, r.rx), slackX), [dy, sy] = fix(outBy(r.cy, r.ry), slackY);
-  slackX = sx; slackY = sy;
-  if (!dx && !dy) return;
-  const c = map.getCenter();
-  clamping = true; map.setCenter([c.lng + dx, c.lat + dy]); clamping = false;
+  const [dx, nx] = fix(outBy(r.cx, r.rx), slackX, r.sx * 0.14), [dy, ny] = fix(outBy(r.cy, r.ry), slackY, r.sy * 0.14);
+  slackX = nx; slackY = ny;
+  x += dx; y += dy;
+  ret = gesture ? { x, y, z } : null;
+  return { center: Math.abs(x - mX(ll.lng)) + Math.abs(y - mY(ll.lat)) > 1e-12 ? new maplibregl.LngLat(iX(x), iY(y)) : ll, zoom: z };
+}
+function resetSlack() { // accept where the map is now (a flight to a district at Macau's edge may end a little past the range)
+  if (!map || !lockV) return;
+  const c = map.getCenter(), r = lockRange(mX(c.lng), mY(c.lat), map.getZoom());
+  slackX = outBy(r.cx, r.rx); slackY = outBy(r.cy, r.ry);
+}
+function springBack() { // a finger let go past the lock: ease back inside it
+  if (!map || !lockV) return false;
+  const z = map.getZoom(), c = map.getCenter();
+  if (z < lockMinZ - 0.005 && lockCam) {
+    autoUntil = performance.now() + 560;
+    map.easeTo({ center: lockCam.center, zoom: lockMinZ, duration: 460, easing: easeOut }); return true;
+  }
+  const x = mX(c.lng), y = mY(c.lat), r = lockRange(x, y, z);
+  const over = (v, sl) => { const same = Math.sign(v) === Math.sign(sl); return !v || (same && Math.abs(v) <= Math.abs(sl)) ? 0 : v - (same ? sl : 0); };
+  const ox = over(outBy(r.cx, r.rx), slackX), oy = over(outBy(r.cy, r.ry), slackY);
+  if (Math.abs(ox) < 1e-9 && Math.abs(oy) < 1e-9) return false;
+  autoUntil = performance.now() + 480;
+  map.easeTo({ center: [iX(x - ox), iY(y - oy)], duration: 380, easing: easeOut }); return true;
+}
+function lockZoom() {
+  const top = topInset(), bottom = Math.max(innerHeight - Math.min(heights().half, innerHeight * 0.62) - 56, top + 120);
+  const cv = map.getCanvas();
+  lockV = { top, bottom, W: cv.clientWidth || innerWidth, H: cv.clientHeight || innerHeight };
+  const c = map.cameraForBounds(GEO.macau, { padding: { top, bottom: innerHeight - bottom, left: 28, right: 28 } });
+  if (c) { lockCam = c; lockMinZ = Math.max(9.5, c.zoom - 0.02); map.setMinZoom(Math.max(9, lockMinZ - 0.8)); } // the whole of Macau, with some give
+  resetSlack();
 }
 function set(id, prop, val) { try { map.setPaintProperty(id, prop, val); } catch (e) { /* layer lacks this property */ } }
 function hide(id) { map.setLayoutProperty(id, 'visibility', 'none'); }
@@ -870,7 +907,7 @@ function updateMarkers() {
   collide(show);
 }
 function vis(m, on, n, pressed) {
-  m.w.style.display = on ? '' : 'none';
+  m.w.classList.toggle('gone', !on); // fades, so pinching past a threshold does not make badges pop
   if (!on) return;
   m.n = n;
   if (m.cnt.textContent !== String(n)) m.cnt.textContent = n;
