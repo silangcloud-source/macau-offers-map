@@ -156,6 +156,8 @@ def tag_of(s, name=''):
     if '隨機' in t and '減' in t: return '隨機立減', None
     m = re.search(r'減\s*(\d+)', t) or re.search(r'(\d+)\s*立減', t)
     if m: return f'減{m.group(1)}', None
+    m = re.search(r'(\d+(?:\.\d+)?)\s*%\D{0,4}回贈', t)  # 1.5%即時回贈: a share of the bill, not an amount
+    if m: return f'回贈{m.group(1)}%', round(float(m.group(1)))
     m = re.search(r'回贈\D{0,6}?(\d+)', t) or re.search(r'(\d+)\D{0,4}回贈', t)
     if m: return ('回贈' if '最高' in t else f'回贈{m.group(1)}'), None
     if '回贈' in t: return '回贈', None
