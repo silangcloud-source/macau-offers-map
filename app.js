@@ -77,8 +77,9 @@ const slug = s => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '')
 // inside a resort never borrows the resort's photo.
 let PHOTOS = {};
 const photoKey = x => { const o = x.members ? x.members[0] : x; return x.members ? (PHOTOS[o.v] && o.v) : [o.sj, o.v && o.sj === o.v ? o.v : ''].find(k => k && PHOTOS[k]); };
+const PHOTOS_ON = false; // photos and colour bands are off for now
 const photoHTML = (x, cls) => {
-  const k = photoKey(x); if (!k) return '';
+  const k = PHOTOS_ON && photoKey(x); if (!k) return '';
   const img = `<img src="${esc(PHOTOS[k].src)}" alt="" loading="lazy" decoding="async">`;
   return cls === 'vph' || cls === 'oph' ? img.replace('<img', `<img class="${cls}"`) : `<span class="hph">${img}<em>${esc(k.replace(/^澳門(?=..)/, '').replace(/酒店$/, ''))}</em></span>`;
 };
@@ -193,7 +194,7 @@ function glyphOf(o) {
 }
 const payNote = o => o.el !== 'boc' || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
 const dateNote = o => o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY);
-const band = o => `<span class="hph ph0" aria-hidden="true">${ic(glyphOf(o), 34, 1.8)}</span>`;
+const band = o => !PHOTOS_ON ? '' : `<span class="hph ph0" aria-hidden="true">${ic(glyphOf(o), 34, 1.8)}</span>`;
 const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
 const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
 function tagHTML(o) {
@@ -342,7 +343,10 @@ function stripHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const cond = o.b && adds(o) && norm(o.b) !== norm(o.n) ? o.b : '';
   const ph = photoHTML(x, 'hph') || band(o);
-  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
+  const shops = x.members ? x.members.map(m => m.n).join('、') : '';
+  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? branch(o).replace(/^[^：:]{1,24}[：:]\s*/, '') + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : '';
+  const facts = [shops && ['商戶', shops], !x.members && addr && ['地點', addr]].filter(Boolean);
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}${facts.length ? `<dl class="hcf">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
 <div class="hcm">${[payNote(o) ? `<span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '', dateNote(o) ? `<span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>` : ''].filter(Boolean).join('<span class="dot">·</span>')}${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
@@ -741,6 +745,12 @@ async function initMap() {
   map.on('moveend', () => { gesture = false; if (fingerMoved) { fingerMoved = false; if (springBack()) return; } autoUntil = 0; resetSlack(); }); addEventListener('resize', lockZoom);
   window.__map = map;
   map.on('style.load', () => { if (!lite) restyle(); ownLayers(); placeLayers(); syncSelLayer(); });
+  // two quick taps on a dot are the 再按一下, not a double-tap zoom
+  { let dzT = 0; const cv = map.getCanvasContainer(); // a finger on a dot turns off double-tap zoom until it lifts off for good
+    const onDot = ev => { const t = ev.touches ? ev.touches[0] : ev, r = cv.getBoundingClientRect(); const d = map.getLayer('pl-dot') && nearestDot({ x: t.clientX - r.left, y: t.clientY - r.top }); return d !== null && d !== undefined && d !== false; };
+    cv.addEventListener('touchstart', ev => { if (ev.touches.length === 1 && onDot(ev)) { clearTimeout(dzT); map.doubleClickZoom.disable(); } }, { capture: true, passive: true });
+    cv.addEventListener('touchend', () => { clearTimeout(dzT); dzT = setTimeout(() => map.doubleClickZoom.enable(), 450); }, { capture: true, passive: true }); }
+  map.on('dblclick', e => { const d = map.getLayer('pl-dot') && nearestDot(e.point); if (d !== null && d !== undefined && d !== false) { e.preventDefault(); if (S.place !== d) { disarm(); selectPlace(d); } } });
   map.on('click', e => {
     const dot = map.getLayer('pl-dot') && nearestDot(e.point);
     if (dot !== null && dot !== undefined && dot !== false) {

@@ -451,3 +451,10 @@ body[data-strip] #legend{display:none}
 @keyframes armin{from{opacity:0;transform:translate(-50%,-80%)}}
 .armed{box-shadow:0 0 0 2.5px var(--tint) !important}
 .row .mt:empty{display:none}
+/* map card: everything shown at once, nothing to open */
+#strip .sc{cursor:default}
+.sc .hcb{display:block;-webkit-line-clamp:unset;overflow:visible;font-size:15px;line-height:1.4;color:#1C1C1E;margin:4px 0 0}
+.sc .hcf{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:8px 0 0;font-size:13.5px;line-height:1.4}
+.sc .hcf dt{color:var(--sub)}
+.sc .hcf dd{margin:0;color:#3A3A3C;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#strip{max-height:none}
