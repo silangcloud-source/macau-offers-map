@@ -72,7 +72,7 @@ const nameOf = sel => sel.name;
 const slug = s => s.toLowerCase().replace(/[^a-z]+/g, '-').replace(/^-|-$/g, '');
 
 /* ---------- boot ---------- */
-// Photos (Wikimedia Commons, freely licensed; credits in 關於本網站), keyed by the merchant or venue they show.
+// Photos (Wikimedia Commons or Openverse, freely licensed; credits in 關於本網站), keyed by the merchant or venue they show.
 // A photo appears only on its own subject: a venue's card shows the venue, a shop shows the shop, and a shop
 // inside a resort never borrows the resort's photo.
 let PHOTOS = {};
@@ -1128,7 +1128,7 @@ function openAbout() {
 <h3>商標</h3>
 <p>文中提及的機構、商戶及酒店名稱只用作說明優惠所在，相關商標屬各自擁有人。</p>
 ${Object.keys(PHOTOS).length ? `<h3>相片</h3>
-<p class="small">酒店及度假村相片來自 Wikimedia Commons，已縮小及裁切，按原授權使用（以相同方式分享的相片，裁切後版本亦以同一授權提供）：${Object.entries(PHOTOS).map(([v, p]) => `${esc(v)}：<a href="${esc(p.page)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>，${p.licenseUrl ? `<a href="${esc(p.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.license)}</a>` : esc(p.license)}`).join('；')}。</p>` : ''}
+<p class="small">商戶及場館相片來自 Wikimedia Commons 及 Openverse（多為 Flickr），已縮小及裁切，按原授權使用（以相同方式分享的相片，裁切後版本亦以同一授權提供）：${Object.entries(PHOTOS).map(([v, p]) => `${esc(v)}：<a href="${esc(p.page)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>，${p.licenseUrl ? `<a href="${esc(p.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.license)}</a>` : esc(p.license)}`).join('；')}。</p>` : ''}
 <h3>地圖與圖示</h3>
 <p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>。</p>`);
 }
