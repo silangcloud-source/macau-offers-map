@@ -750,7 +750,9 @@ function constrainView(ll, zoom) { // never let the view drift further out than 
     if (raw && ret && Math.abs(z - ret.z) < 4) { raw.x += x - ret.x; raw.y += y - ret.y; raw.z += z - ret.z; } else raw = { x, y, z };
     ({ x, y, z } = raw);
   } else raw = null;
+  const maxZ = map ? map.getMaxZoom() : 18;
   if (z < lockMinZ) z = gesture ? lockMinZ - rubber(lockMinZ - z, 0.4) : lockMinZ;
+  else if (z > maxZ) z = gesture ? maxZ + rubber(z - maxZ, 0.4) : maxZ;
   const r = lockRange(x, y, z);
   const fix = (v, sl, S) => { // [move by, new slack]
     if (!v) return [0, 0];
@@ -773,6 +775,7 @@ function resetSlack() { // accept where the map is now (a flight to a district a
 function springBack() { // a finger let go past the lock: ease back inside it
   if (!map || !lockV) return false;
   const z = map.getZoom(), c = map.getCenter();
+  if (z > map.getMaxZoom() + 0.005) { autoUntil = performance.now() + 460; map.easeTo({ zoom: map.getMaxZoom(), duration: 360, easing: easeOut }); return true; }
   if (z < lockMinZ - 0.005 && lockCam) {
     autoUntil = performance.now() + 560;
     map.easeTo({ center: lockCam.center, zoom: lockMinZ, duration: 460, easing: easeOut }); return true;
