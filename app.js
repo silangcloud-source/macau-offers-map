@@ -207,7 +207,8 @@ const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length) ? `<span c
 const payBit = o => o.el !== 'boc' || !usable(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
 function metaHTML(o, place) {
   const w = whenHTML(o), d = S.me && o.pl.length && S.sel && !isColl(S.sel) ? far(o, S.me) : 1e9;
-  if (!place) return (d < 5000 ? `<span class="km">${distText(d)}</span>` : '') + payBit(o).replace('<span class="dot">·</span>', '') + (w ? `<span class="dot">·</span>${w}` : '');
+  // no place line in a row: the area is already chosen, and one resort's name misled for chains (鉅記餅家 in 國際機場 said 上葡京); 地點 is in the opened offer
+  return (d < 5000 ? `<span class="km">${distText(d)}</span>` : '') + payBit(o).replace('<span class="dot">·</span>', '') + (w ? `<span class="dot">·</span>${w}` : '');
   return `${ic('map-pin', 12, 2.4)}${d < 5000 ? `<span class="km">${distText(d)}</span><span class="dot">·</span>` : ''}<span class="pl">${esc(place)}</span>${payBit(o)}${w ? `<span class="dot">·</span>${w}` : ''}`;
 }
 // the summary line, when it says more than the tag (單點餐牌88折 says 單點餐牌; 8折優惠 says nothing more)
@@ -332,7 +333,7 @@ function hcHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
   const ph = photoHTML(x, 'hph') || band(o);
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.

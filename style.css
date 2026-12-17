@@ -450,3 +450,4 @@ body[data-strip] #legend{display:none}
 #armhint{position:fixed;z-index:60;transform:translate(-50%,-100%);padding:7px 12px;border-radius:999px;background:rgba(28,28,30,.92);color:#fff;font-size:13.5px;font-weight:600;white-space:nowrap;pointer-events:none;animation:armin .16s ease-out}
 @keyframes armin{from{opacity:0;transform:translate(-50%,-80%)}}
 .armed{box-shadow:0 0 0 2.5px var(--tint) !important}
+.row .mt:empty{display:none}
