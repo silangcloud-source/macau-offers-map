@@ -222,7 +222,7 @@ function offerHTML(o, inVenue) {
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${sub && WEAK.test(o.t || '優惠') ? '' : tagHTML(o)}</summary>
 <div class="ob">${photoHTML(o, 'oph')}
-<dl>${dateNote(o) ? `<dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd>` : ''}<dt>地點</dt><dd>${esc(addr)}</dd>${payNote(o) ? `<dt>付款</dt><dd>${esc(o.pay)}</dd>` : ''}</dl>
+<dl>${!sub && o.b ? `<dt>優惠</dt><dd>${esc(o.b)}</dd>` : ''}<dt>地點</dt><dd>${esc(addr)}</dd><dt>活動期</dt><dd>${esc(periodText(o))}</dd><dt>付款</dt><dd${usable(o) ? '' : ' class="no"'}>${esc(payFact(o))}</dd><dt>發起</dt><dd>${esc(runBy(o))}</dd></dl>
 ${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
 
@@ -338,16 +338,35 @@ function hcHTML(x) {
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
+// Every fact the data holds, said in full: what you get, where, until when, how to pay, and who runs it.
+// 「盛焰(包括:盛焰、Bar 58)：澳門…」: the shop name ends at the last full-width colon
+const stripAddr = a => a.includes('：') ? a.slice(a.lastIndexOf('：') + 1).trim() : a.replace(/^[^:]{1,24}:\s*/, '');
+function sharedAddr(list) { // 美獅美高梅's four restaurants: the street and building they share, not four lines
+  const a = list.map(stripAddr);
+  let p = a[0] || '';
+  for (const s of a) while (p && !s.startsWith(p)) p = p.slice(0, -1);
+  return p.length >= 4 ? p.replace(/[，,、\s]+$/, '') : '';
+}
+function shopsText(members, shared) { // 百話廊（地舖）、盛焰（GM層）: each shop with what is left of its address
+  return members.map(m => {
+    const rest = shared && m.addr.length === 1 ? stripAddr(m.addr[0]).slice(shared.length).replace(/^[，,、\s]+/, '') : '';
+    return m.n + (rest && rest.length <= 12 ? `（${rest}）` : '');
+  }).join('、');
+}
+const periodText = o => `${o.s ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
+const runBy = o => `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
+const payFact = o => `${o.pay}${usable(o) ? '' : '（你可能用不了）'}`;
 function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
-  const cond = o.b && adds(o) && norm(o.b) !== norm(o.n) ? o.b : '';
   const ph = photoHTML(x, 'hph') || band(o);
-  const shops = x.members ? x.members.map(m => m.n).join('、') : '';
-  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? branch(o).replace(/^[^：:]{1,24}[：:]\s*/, '') + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : '';
-  const facts = [shops && ['商戶', shops], !x.members && addr && ['地點', addr]].filter(Boolean);
-  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}${facts.length ? `<dl class="hcf">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
-<div class="hcm">${[payNote(o) ? `<span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '', dateNote(o) ? `<span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>` : ''].filter(Boolean).join('<span class="dot">·</span>')}${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
+  const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
+  const shops = x.members ? shopsText(x.members, shared) : '';
+  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o)) + ' 等')
+    : o.addr.length ? stripAddr(branch(o)) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const facts = [o.b && ['優惠', o.b], shops && ['商戶', shops], addr && ['地點', addr], ['活動期', periodText(o)], ['付款', payFact(o)], ['發起', runBy(o)]].filter(Boolean);
+  return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b><dl class="hcf">${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
+<div class="hcm">${navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
   const all = arrange(items), top = all.slice(0, 8);
