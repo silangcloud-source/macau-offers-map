@@ -109,6 +109,7 @@ async function boot() {
   render();
   initMap();
   openShared();
+  maybeTour();
 }
 
 /* ---------- rendering ---------- */
@@ -392,7 +393,7 @@ function bySections(rest) {
   }).join('');
 }
 function footHTML() {
-  return `<p class="note">${BATCH ? `多數優惠至 ${fmt(BATCH)}，用中銀銀聯二維碼付款；不同的會註明 · ` : ''}以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
+  return `<p class="note">${BATCH ? `多數優惠至 ${fmt(BATCH)}，用中銀銀聯二維碼付款；不同的會註明 · ` : ''}以官方條款為準 · <button type="button" data-act="about">關於本網站</button> · <button type="button" data-act="tour">使用教學</button></p>`;
 }
 
 function renderList() {
@@ -558,6 +559,7 @@ document.addEventListener('click', e => {
   else if (a === 'filters') openFilters();
   else if (a === 'view') setView(b.dataset.v);
   else if (a === 'about') openAbout();
+  else if (a === 'tour') startTour();
   else if (a === 'share') shareOffer(b.dataset.id);
   else if (a === 'place-clear') selectPlace(null);
   else if (a === 'near-clear') { S.near = null; render(); list.scrollTop = 0; }
@@ -1239,7 +1241,10 @@ function openDlg(html) {
   const f = dlg.querySelector('[data-close]'); if (f) f.focus();
 }
 function closeDlg() { dlg.hidden = true; dlg.innerHTML = ''; if (lastFocus && lastFocus.focus) lastFocus.focus(); }
-dlg.addEventListener('click', e => { if (e.target === dlg || e.target.closest('[data-close]')) closeDlg(); });
+dlg.addEventListener('click', e => {
+  if (e.target.closest('[data-t-replay]')) { closeDlg(); startTour(); return; }
+  if (e.target === dlg || e.target.closest('[data-close]')) closeDlg();
+});
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!dlg.hidden) closeDlg(); else if (S.sel && document.activeElement !== qi) closeSel();
@@ -1289,6 +1294,7 @@ dlg.addEventListener('click', e => {
 function openAbout() {
   const up = DATA ? fmt(DATA.updated) : '';
   openDlg(`<header><h2 id="dt">關於本網站</h2>${xBtn}</header>
+<button class="retour" type="button" data-t-replay>${ic('info', 18, 2.2)}重看使用教學</button>
 <p>澳門著數地圖由個人獨立整理，把公開網頁上、條款寫明可用銀聯付款的澳門優惠，按片區放在地圖上，方便查看。本網站不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
 <h3>內容</h3>
 <p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。地圖上的圓點按地址自動對到 OpenStreetMap 的門牌和建築，可能有偏差；空心圓點只知道街道。「澳門以外」收錄在內地、香港或海外使用的優惠，只限條款寫明澳門發行的銀聯卡可用的項目，不在地圖上標示。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
@@ -1303,6 +1309,78 @@ ${Object.keys(PHOTOS).length ? `<h3>相片</h3>
 <p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>。</p>`);
 }
 $('#brand').addEventListener('click', e => { e.preventDefault(); openAbout(); });
+
+/* ---------- 使用教學: a first-visit walk through the screen, one part at a time ---------- */
+const TOUR_KEY = 'mm-tour';
+const mapRect = () => ({ left: 8, right: innerWidth - 8, top: topInset() + 2, bottom: sheet.getBoundingClientRect().top - 8 });
+const TOUR = [
+  { t: '歡迎使用澳門著數地圖', d: '這裡把條款寫明可用銀聯付款的澳門優惠放在地圖上。用半分鐘看看怎樣用。' },
+  { el: '#b-home .search', t: '搜尋', d: '輸入商戶、酒店或片區名稱，例如「威尼斯人」「氹仔」，列表會只留下相關優惠。' },
+  { el: '#chips', t: '按類別看', d: '點「美食」「購物」等只看該類優惠。最左邊的按鈕可按付款方式和銀行篩選，也可以說明你有沒有中銀卡。' },
+  { rect: mapRect, t: '在地圖上選', d: '點片區或酒店上的數字，看那裡的優惠。放大後點圓點兩下，地圖下方會浮出該處每項優惠的詳情。' },
+  { el: '#sheet', t: '優惠列表', d: '上下拖動頂部的把手，調整列表高度。點一項優惠就地展開，看地點、日期、付款方式，以及「帶我去」和官方條款。' },
+  { el: '#locate', t: '我附近', d: '按一下，用手機位置列出你附近的優惠。位置只在手機上計算，不會傳送出去。' },
+  { el: '#brand', t: '說明與重看教學', d: '本網站由個人獨立整理，不是官方網站，一切以官方條款為準。按這裡打開「關於本網站」，也可以重看這個教學。' },
+];
+const tour = document.createElement('div');
+tour.id = 'tour'; tour.hidden = true;
+tour.innerHTML = '<div class="tspot"></div><div class="tcard" role="dialog" aria-modal="true" aria-labelledby="tt-h" aria-describedby="tt-d"></div>';
+document.body.append(tour);
+let tourI = -1, tourFrom = null;
+function startTour() {
+  if (!dlg.hidden) closeDlg();
+  closeFilters();
+  tourFrom = document.activeElement;
+  if (detent === 'peek' || detent === 'full') setDetent('half', false);
+  tourI = 0; tour.hidden = false; drawTour();
+}
+function endTour() {
+  tour.hidden = true; tourI = -1;
+  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ }
+  if (tourFrom && tourFrom.focus) tourFrom.focus();
+}
+function drawTour() {
+  const st = TOUR[tourI], last = tourI === TOUR.length - 1, n = TOUR.length;
+  const spot = tour.firstChild, card = tour.lastChild, pad = 6;
+  let r = st.rect ? st.rect() : st.el && $(st.el) ? $(st.el).getBoundingClientRect() : null;
+  if (r) r = { left: Math.max(4, r.left - pad), top: Math.max(4, r.top - pad), right: Math.min(innerWidth - 4, r.right + pad), bottom: Math.min(innerHeight - 4, r.bottom + pad) };
+  tour.classList.toggle('bare', !r);
+  if (r) Object.assign(spot.style, { left: r.left + 'px', top: r.top + 'px', width: r.right - r.left + 'px', height: r.bottom - r.top + 'px' });
+  card.innerHTML = `<p class="tn">${tourI + 1} / ${n}</p><h2 id="tt-h">${st.t}</h2><p id="tt-d">${st.d}</p>
+<div class="tb">${last ? '<span class="tskip"></span>' : '<button class="tskip" type="button" data-t="skip">跳過</button>'}${tourI ? '<button class="sec" type="button" data-t="prev">上一步</button>' : ''}<button class="pri" type="button" data-t="next">${last ? '開始使用' : tourI ? '下一步' : '開始'}</button></div>`;
+  // the card goes where it does not cover what it points at: below the part if there is room, else above it, else in the middle
+  const ch = card.offsetHeight, m = 12, sb = safe().b;
+  let top;
+  if (!r) top = (innerHeight - ch) / 2;
+  else if (innerHeight - sb - r.bottom >= ch + m * 2) top = r.bottom + m;
+  else if (r.top >= ch + m * 2) top = r.top - ch - m;
+  else top = Math.max(m, (innerHeight - ch) / 2);
+  card.style.top = Math.round(top) + 'px';
+  card.querySelector('[data-t=next]').focus({ preventScroll: true });
+}
+tour.addEventListener('click', e => {
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  const t = b.dataset.t;
+  if (t === 'skip') endTour();
+  else if (t === 'prev') { tourI--; drawTour(); }
+  else if (tourI === TOUR.length - 1) endTour();
+  else { tourI++; drawTour(); }
+});
+addEventListener('keydown', e => {
+  if (tour.hidden) return;
+  if (e.key === 'Escape') { e.stopImmediatePropagation(); endTour(); }
+  else if (e.key === 'ArrowRight') tour.querySelector('[data-t=next]').click();
+  else if (e.key === 'ArrowLeft' && tourI) { tourI--; drawTour(); }
+  else if (e.key === 'Tab') { // keep the focus inside the card
+    const bs = [...tour.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
+    e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+  }
+}, true);
+addEventListener('resize', () => { if (!tour.hidden) drawTour(); });
+function maybeTour() {
+  let seen = false; try { seen = !!localStorage.getItem(TOUR_KEY); } catch (e) { seen = true; }
+  if (!seen && !Q.get('o') && !isColl(S.sel)) setTimeout(() => { if (dlg.hidden) startTour(); }, 900);
+}
 const legendMin = v => { $('#legend').classList.toggle('min', v); $('#lgt').setAttribute('aria-expanded', String(!v)); };
 legendMin(innerHeight < 760);
 $('#lgt').addEventListener('click', () => { legendMin(!$('#legend').classList.contains('min')); if (map) collide(shown); });

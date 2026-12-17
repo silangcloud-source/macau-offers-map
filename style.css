@@ -460,3 +460,21 @@ body[data-strip] #legend{display:none}
 #strip{max-height:none}
 .sc .hcf dd{display:block;-webkit-line-clamp:unset;overflow:visible}
 .sc .hcf dd.no,.ob dd.no{color:#B42318}
+/* 使用教學: the page dims except the part being explained; a card says what it does */
+#tour{position:fixed;inset:0;z-index:40}
+#tour[hidden]{display:none}
+#tour .tspot{position:absolute;border-radius:16px;box-shadow:0 0 0 2px rgba(255,255,255,.9),0 0 0 200vmax rgba(0,0,0,.55);pointer-events:none;transition:left .35s var(--spring),top .35s var(--spring),width .35s var(--spring),height .35s var(--spring)}
+#tour.bare{background:rgba(0,0,0,.55)}
+#tour.bare .tspot{display:none}
+#tour .tcard{position:absolute;left:12px;right:12px;max-width:420px;margin:0 auto;padding:16px 16px 12px;border-radius:18px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.22);transition:top .35s var(--spring);animation:fade .25s ease-out}
+#tour .tn{margin:0 0 4px;font-size:12px;font-weight:600;color:var(--sub);letter-spacing:.02em}
+#tour h2{margin:0 0 6px;font-size:19px;font-weight:700;letter-spacing:-.01em}
+#tour #tt-d{margin:0;font-size:15px;line-height:1.5;color:#3A3A3C}
+#tour .tb{display:flex;align-items:center;gap:8px;margin-top:14px}
+#tour .tb button{min-height:40px;padding:0 14px;border-radius:12px;font-size:15px;font-weight:600}
+#tour .tskip{margin-right:auto;padding:0 4px !important;color:var(--sub)}
+#tour .sec{background:#F2F2F7;color:var(--ink)}
+#tour .pri{background:var(--tint);color:#1D1D1F}
+.dc .retour{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0 0 14px;padding:0 14px;border-radius:12px;background:#fff;font-size:15px;font-weight:600;color:var(--ink)}
+.dc .retour svg{color:var(--tint-t)}
+@media (prefers-reduced-motion:reduce){#tour .tspot,#tour .tcard{transition:none;animation:none}}
