@@ -23,3 +23,4 @@
 - 地圖資料 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 貢獻者（ODbL）、© [OpenMapTiles](https://openmaptiles.org/)；圖塊取自 [OpenFreeMap](https://openfreemap.org/)，已打包在 `map/`；`source/places.csv` 的位置也取自 OpenStreetMap（ODbL）
 - 地圖引擎 [MapLibre GL JS](https://maplibre.org/)（BSD-3-Clause）
 - 圖示 [Lucide](https://lucide.dev/)（ISC）
+- 類別立體圖示 [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)（MIT，縮成 96px 放在 img/cat，授權全文見 img/cat/LICENSE-fluentui-emoji.txt）

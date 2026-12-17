@@ -268,7 +268,8 @@ json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in S
 # ---------- icons (Lucide, ISC) ----------
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
-        'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share']
+        'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share',
+        'house', 'map', 'bookmark', 'ellipsis', 'check', 'chevron-down']
 def inner(n):
     s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
     return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()

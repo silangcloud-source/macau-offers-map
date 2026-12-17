@@ -1,4 +1,4 @@
-/* 澳門著數地圖 — prototype. MapLibre GL JS (BSD-3), OpenFreeMap tiles (OpenMapTiles, OSM data ODbL), Lucide icons (ISC). */
+/* 澳門著數地圖 — prototype. MapLibre GL JS (BSD-3), OpenFreeMap tiles (OpenMapTiles, OSM data ODbL), Lucide icons (ISC), Microsoft Fluent Emoji 3D (MIT, img/cat). */
 (() => {
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
@@ -109,6 +109,7 @@ async function boot() {
   render();
   initMap();
   openShared();
+  initTabs();
   maybeTour();
 }
 
@@ -603,7 +604,7 @@ const stripOn = () => !$('#strip').hidden;
 function setPref(v) {
   PREF = v; try { v ? localStorage.setItem(PREF_KEY, v) : localStorage.removeItem(PREF_KEY); } catch (e) {}
   const y = list.scrollTop; render(); list.scrollTop = y;
-  drawFilters();
+  drawFilters(); refreshTabs();
 }
 
 /* ---------- search ---------- */
@@ -621,7 +622,7 @@ function clearQ() { S.q = ''; qi.value = ''; $('#qx').hidden = true; }
 /* ---------- sheet: three heights, drag the top part ---------- */
 const sheet = $('#sheet'), drag = $('#drag');
 const probe = document.createElement('div');
-probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 52px)'; // the tab bar sits under the sheet's bottom edge
 document.body.append(probe);
 const safe = () => { const cs = getComputedStyle(probe); return { t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 }; };
 // the bottom of the search bar and the category chips: the map's usable top edge
@@ -1258,7 +1259,7 @@ function closeFilters() { fp.hidden = true; fp.innerHTML = ''; }
 document.addEventListener('pointerdown', e => { if (!fp.hidden && !e.target.closest('#fpanel,[data-act=filters]')) closeFilters(); }, true);
 function drawFilters() {
   if (fp.hidden) return;
-  const scope = ALL.filter(o => (narrowed() ? inPlace(o) : (!S.sel && S.q.trim()) || inSel(o)) && matchQ(o) && passCat(o)); // what the list shows, before the filters
+  const scope = TAB === 'map' ? ALL.filter(o => (narrowed() ? inPlace(o) : (!S.sel && S.q.trim()) || inSel(o)) && matchQ(o) && passCat(o)) : homeList(true); // what the list shows, before the filters
   const orgs = [...new Set(ALL.map(o => o.org))].filter(g => S.orgs.has(g) || scope.some(o => o.org === g && passF(o, { ...S, orgs: new Set() })));
   const n = scope.filter(o => passF(o)).length;
   const seg = (k, opts, cur, attr = 'data-f') => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" ${attr}="${attr === 'data-f' ? k : v}" data-v="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
@@ -1274,7 +1275,7 @@ fp.addEventListener('click', e => {
   if (f === 'pay') S.pay = v;
   else if (f === 'orgs') S.orgs.has(v) ? S.orgs.delete(v) : S.orgs.add(v);
   else if (f === 'reset') { S.src = 'all'; S.orgs.clear(); S.pay = 'all'; setPref(''); }
-  render(); list.scrollTop = 0; drawFilters();
+  render(); list.scrollTop = 0; drawFilters(); refreshTabs();
 });
 dlg.addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b || !draft) return;
@@ -1301,21 +1302,19 @@ function openAbout() {
 ${Object.keys(PHOTOS).length ? `<h3>相片</h3>
 <p class="small">商戶及場館相片來自 Wikimedia Commons 及 Openverse（多為 Flickr），已縮小及裁切，按原授權使用（以相同方式分享的相片，裁切後版本亦以同一授權提供）：${Object.entries(PHOTOS).map(([v, p]) => `${esc(v)}：<a href="${esc(p.page)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>，${p.licenseUrl ? `<a href="${esc(p.licenseUrl)}" target="_blank" rel="noopener noreferrer">${esc(p.license)}</a>` : esc(p.license)}`).join('；')}。</p>` : ''}
 <h3>地圖與圖示</h3>
-<p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>。</p>`);
+<p class="small">地圖資料 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap 貢獻者</a>、<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>；地圖圖塊取自 <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>；地圖引擎 <a href="https://maplibre.org/" target="_blank" rel="noopener noreferrer">MapLibre</a>；圖示 <a href="https://lucide.dev/" target="_blank" rel="noopener noreferrer">Lucide</a>；類別立體圖示 <a href="https://github.com/microsoft/fluentui-emoji" target="_blank" rel="noopener noreferrer">Microsoft Fluent Emoji</a>（MIT）。</p>`);
 }
 $('#brand').addEventListener('click', e => { e.preventDefault(); openAbout(); });
 
 /* ---------- 使用教學: a first-visit walk through the screen, one part at a time ---------- */
 const TOUR_KEY = 'mm-tour';
-const mapRect = () => ({ left: 8, right: innerWidth - 8, top: topInset() + 2, bottom: sheet.getBoundingClientRect().top - 8 });
 const TOUR = [
-  { t: '歡迎使用澳門著數地圖', d: '這裡把條款寫明可用銀聯付款的澳門優惠放在地圖上。用半分鐘看看怎樣用。' },
-  { el: '#b-home .search', t: '搜尋', d: '輸入商戶、酒店或片區名稱，例如「威尼斯人」「氹仔」，列表會只留下相關優惠。' },
-  { el: '#chips', t: '按類別看', d: '點「美食」「購物」等只看該類優惠。最左邊的按鈕可按付款方式和銀行篩選，也可以說明你有沒有中銀卡。' },
-  { rect: mapRect, t: '在地圖上選', d: '點片區或酒店上的數字，看那裡的優惠。放大後點圓點兩下，地圖下方會浮出該處每項優惠的詳情。' },
-  { el: '#sheet', t: '優惠列表', d: '上下拖動頂部的把手，調整列表高度。點一項優惠就地展開，看地點、日期、付款方式，以及「帶我去」和官方條款。' },
-  { el: '#locate', t: '我附近', d: '按一下，用手機位置列出你附近的優惠。位置只在手機上計算，不會傳送出去。' },
-  { el: '#brand', t: '說明與重看教學', d: '本網站由個人獨立整理，不是官方網站，一切以官方條款為準。按這裡打開「關於本網站」，也可以重看這個教學。' },
+  { t: '歡迎使用澳門著數地圖', d: '這裡收集了條款寫明可用銀聯付款的澳門優惠。用半分鐘看看怎樣找到你想要的。' },
+  { el: '#hsearch', t: '搜尋', d: '輸入商戶、酒店或片區名稱，例如「威尼斯人」「點心」，下面的列表會只留下相關優惠。' },
+  { el: '#hgrid', t: '按類別找', d: '點一個類別，只看那一類優惠；「附近」按你的位置由近到遠排列，位置只在手機上計算。' },
+  { el: '#htop', t: '專題', d: '快將結束、折扣榜、不限中銀卡和澳門以外，一按就列出來。' },
+  { el: '#hbar', t: '篩選與排序', d: '往下捲動時這一行會留在頂部：可按片區、類別篩選，按折扣或結束日期排序；「篩選」可按付款方式和銀行，也可說明你有沒有中銀卡。' },
+  { el: '#tabs', t: '地圖、收藏和更多', d: '「地圖」在地圖上看每項優惠的位置；「收藏」存下你想去的商戶（只存在這部手機）；「更多」有關於本網站和這個教學。' },
 ];
 const tour = document.createElement('div');
 tour.id = 'tour'; tour.hidden = true;
@@ -1326,7 +1325,7 @@ function startTour() {
   if (!dlg.hidden) closeDlg();
   closeFilters();
   tourFrom = document.activeElement;
-  if (detent === 'peek' || detent === 'full') setDetent('half', false);
+  closePage(); setTab('home'); $('#home').scrollTop = 0;
   tourI = 0; tour.hidden = false; drawTour();
 }
 function endTour() {
@@ -1379,6 +1378,253 @@ function maybeTour() {
 const legendMin = v => { $('#legend').classList.toggle('min', v); $('#lgt').setAttribute('aria-expanded', String(!v)); };
 legendMin(innerHeight < 760);
 $('#lgt').addEventListener('click', () => { legendMin(!$('#legend').classList.contains('min')); if (map) collide(shown); });
+
+/* ---------- 首頁: every offer findable from one page, like a deals app; the map is one tab of four ---------- */
+const RE_SPA = /水療|SPA|Spa|美容|護理|按摩|Beauty|美甲|髮型|抗衰|護膚/, RE_CASH = /提款|取現|取款|繳費|學費|ATM/;
+// a restaurant's 「鑽石卡」 or a spa voucher is not jewellery: the shop's own name (or what it sells) decides
+const isJewel = o => o.cat !== '美食' && (/珠寶|鐘錶|首飾|金飾|鑽石|玉器|金行/.test(o.n + o.v) || /首飾|金飾|珠寶/.test(o.b));
+const isSpa = o => o.cat !== '美食' && RE_SPA.test(o.n + o.v + o.b);
+const isCash = o => RE_CASH.test(o.n + o.b) || o.g === '外地取錢' || o.g === '留學·繳費';
+// the ten squares at the top; 附近 and 全部 are actions, the rest are kinds of offer (they may overlap: 酒店餐廳 is also 美食)
+const TILES = [
+  ['food', '美食', o => o.cat === '美食'], ['shop', '購物', o => o.cat === '購物'], ['fun', '娛樂', o => o.cat === '娛樂'], ['travel', '出行', o => o.cat === '出行'],
+  ['jewel', '珠寶', isJewel], ['spa', '水療美容', isSpa],
+  ['hotel', '酒店餐廳', o => o.cat === '美食' && !!(o.v || o.resorts.length || o.addr.some(a => /酒店/.test(a)))], ['cash', '取錢繳費', isCash],
+  ['near', '附近', null], ['all', '全部', null],
+];
+const TILE = Object.fromEntries(TILES.map(t => [t[0], t]));
+const TINT = { food: '#FDECEA', shop: '#F1EBFE', fun: '#E3F5F1', travel: '#FDF0E0', jewel: '#FBEAF2', spa: '#E4F4F7', hotel: '#FDF0E3', cash: '#E8F3E6', near: '#E8F0FD', all: '#F0F0F2' };
+const tileOf = o => isJewel(o) ? 'jewel' : isSpa(o) ? 'spa' : isCash(o) ? 'cash' : ({ 美食: 'food', 購物: 'shop', 娛樂: 'fun', 出行: 'travel' })[o.cat] || 'all';
+const catImg = (k, s) => `<img class="c3d" src="img/cat/${k}.png" width="${s}" height="${s}" alt="" decoding="async">`;
+const H_AREAS = [['all', '全部片區', () => true], ['澳門半島', '澳門半島'], ['氹仔', '氹仔'], ['路氹城', '路氹城'], ['路環', '路環'],
+  ['wide', '全澳通用', o => o.all], ['web', '網上', o => o.web], ['away', '澳門以外', o => o.x.length > 0]]
+  .map(([k, l, f]) => [k, l, f || (o => o.ar.includes(k))]);
+const nearOf = o => S.me && o.pl.length ? far(o, S.me) : 1e9;
+const H_SORTS = [['rec', '推薦', byValue], ['best', '折扣最多', (a, b) => (b.p ?? -1) - (a.p ?? -1) || byValue(a, b)], ['soon', '快將結束', byEnd], ['near', '離我最近', (a, b) => nearOf(a) - nearOf(b) || byValue(a, b)]];
+const H_TOPICS = [['soon', '快將結束', LISTS.soon.test], ['hot', '折扣榜', o => !!o.hot || (o.p ?? 0) >= 30], ['free', '不限中銀卡', LISTS.free.test], ['away', '澳門以外', o => o.x.length > 0]];
+const H = { q: '', area: 'all', cat: 'all', sort: 'rec', topic: '' };
+let TAB = 'map', FEEDN = 20, dropOpen = '';
+const hterms = () => H.q.trim().split(/\s+/).map(norm).filter(Boolean);
+function homeList(beforeFilters) {
+  const t = hterms(), a = H_AREAS.find(x => x[0] === H.area), c = TILE[H.cat], tp = H_TOPICS.find(x => x[0] === H.topic);
+  return ALL.filter(o => (!t.length || t.every(x => o.hay.includes(x))) && a[2](o) && (!c || !c[2] || c[2](o)) && (!tp || tp[2](o)) && (beforeFilters || passF(o)));
+}
+const areaText = o => {
+  if (o.x.length) return where(o); if (o.all) return '全澳'; if (o.web) return '網上';
+  if (S.me && H.sort === 'near' && o.pl.length > 1) { const p = spotOf(o), d = p && DIST[p.d]; if (d) return '最近：' + d.short; }
+  if (o.addr.length > 1 && !o.vg) return `${o.addr.length} 間分店`;
+  return o.resorts[0] || (o.d[0] && DIST[o.d[0]] ? DIST[o.d[0]].short : '');
+};
+const itemOf = key => {
+  if (key.startsWith('v:')) { const m = ALL.filter(o => String(o.vg) === key.slice(2)); return m.length > 1 ? { members: m } : m[0]; }
+  return BY_ID[key.slice(2)];
+};
+const nameOfItem = x => x.members ? `${x.members[0].v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : x.n;
+function cardHTML(x) {
+  const o = x.members ? x.members[0] : x, k = kOf(o), t = o.t && !WEAK.test(o.t) ? o.t : '', d = S.me && H.sort === 'near' ? nearOf(o) : 1e9;
+  const chips = [o.hot ? '<i class="hot">HOT</i>' : '', !usable(o) ? `<span class="mch no">${esc(o.pt)}・你可能用不了</span>` : o.el !== 'boc' ? `<span class="mch ok">${esc(o.pt)}</span>` : '',
+    o.s && o.s > TODAY ? `<span class="mch">${fmt(o.s)}開始</span>` : o.left <= SOON ? `<span class="mch soon">${soonText(o.left)}</span>` : '',
+    d < 1e8 ? `<span class="mch">${distText(d)}</span>` : ''].filter(Boolean).join('');
+  return `<button class="mc${usable(o) ? '' : ' nu'}" type="button" data-open="${esc(hcKey(x))}"><span class="mth" style="background:${TINT[tileOf(o)]}">${catImg(tileOf(o), 44)}</span>
+<span class="mtx"><span class="mt1"><b>${esc(nameOfItem(x))}</b><em>${esc(areaText(o))}</em></span>
+<span class="mt2">${t ? `<strong style="color:${KCOL[k][1]}">${esc(t)}</strong>` : ''}<span>${esc(o.b || o.n)}</span></span>${chips ? `<span class="mt3">${chips}</span>` : ''}</span></button>`;
+}
+function homeShell() {
+  const home = $('#home');
+  home.innerHTML = `<header class="hh"><b class="hloc">澳門</b><label class="hsr" id="hsearch">${ic('search', 17, 2.4)}<input id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商戶、酒店或片區" aria-label="搜尋商戶、酒店或片區"></label><button class="hbrand" type="button" data-act="about" aria-label="關於本網站：獨立整理，非官方網站">${ic('info', 13, 2.2)}非官方</button></header>
+<nav id="hgrid" aria-label="類別">${TILES.map(([k, l]) => `<button type="button" data-tile="${k}"><span>${catImg(k, 40)}</span>${l}</button>`).join('')}</nav>
+<div id="htop"></div>
+<div id="hbar"></div>
+<div id="hfeed" aria-live="polite"></div>`;
+  const hq = $('#hq'); let t = 0;
+  hq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { H.q = hq.value; FEEDN = 20; renderFeed(); }, 160); });
+  hq.addEventListener('keydown', e => { if (e.key === 'Enter') { hq.blur(); toFeed(); } });
+}
+function renderTopics() {
+  const base = ALL.filter(o => passF(o));
+  $('#htop').innerHTML = H_TOPICS.map(([k, l, f]) => {
+    const n = base.filter(f).length; if (!n) return '';
+    const best = k === 'hot' ? base.filter(o => f(o) && /折$/.test(o.t || '')).sort((a, b) => (b.p ?? -1) - (a.p ?? -1))[0] : null;
+    const sub = k === 'soon' ? `${n} 項` : k === 'hot' ? (best ? `低至 ${best.t.replace('低至', '')} · ${n} 項` : `${n} 項`) : k === 'free' ? `任何銀聯卡 · ${n} 項` : `${n} 項 · 內地、香港、海外`;
+    return `<button type="button" data-topic="${k}"${H.topic === k || (k === 'away' && H.area === 'away') ? ' aria-pressed="true"' : ''}><b>${l}</b><span>${esc(sub)}</span></button>`;
+  }).join('');
+}
+function barHTML() {
+  const a = H_AREAS.find(x => x[0] === H.area), c = TILE[H.cat], so = H_SORTS.find(x => x[0] === H.sort), f = filtersOn() || PREF;
+  const tp = H_TOPICS.find(x => x[0] === H.topic);
+  return `<div class="hbr"><button type="button" data-hdd="area"${H.area !== 'all' ? ' class="on"' : ''} aria-expanded="${dropOpen === 'area'}">${esc(a[1])}${ic('chevron-down', 13, 2.6)}</button>
+<button type="button" data-hdd="cat"${c && c[2] ? ' class="on"' : ''} aria-expanded="${dropOpen === 'cat'}">${c && c[2] ? esc(c[1]) : '全部類別'}${ic('chevron-down', 13, 2.6)}</button>
+<button type="button" data-hdd="sort"${H.sort !== 'rec' ? ' class="on"' : ''} aria-expanded="${dropOpen === 'sort'}">${esc(so[1])}${ic('chevron-down', 13, 2.6)}</button>
+<button type="button" data-act="filters"${f ? ' class="on"' : ''}>篩選${ic('sliders-horizontal', 14, 2.4)}</button></div>
+${tp || H.q.trim() ? `<div class="hnow">${tp ? `<button type="button" data-hclear="topic">${esc(tp[1])}${ic('x', 12, 2.8)}</button>` : ''}${H.q.trim() ? `<button type="button" data-hclear="q">「${esc(H.q.trim())}」${ic('x', 12, 2.8)}</button>` : ''}</div>` : ''}
+${dropOpen ? dropHTML(dropOpen) : ''}`;
+}
+function dropHTML(k) {
+  const keep = { ...H }, count = patch => { Object.assign(H, patch); const n = homeList().length; Object.assign(H, keep); return n; };
+  const opts = k === 'area' ? H_AREAS.map(([v, l]) => [v, l, count({ area: v })])
+    : k === 'cat' ? [['all', '全部類別', count({ cat: 'all' })], ...TILES.filter(t => t[2]).map(([v, l]) => [v, l, count({ cat: v })])]
+    : H_SORTS.map(([v, l]) => [v, l + (v === 'near' && !S.me ? '（需要位置）' : ''), null]);
+  const cur = k === 'area' ? H.area : k === 'cat' ? (TILE[H.cat] && TILE[H.cat][2] ? H.cat : 'all') : H.sort;
+  return `<div class="hdrop" role="listbox">${opts.filter(o => o[2] !== 0 || o[0] === cur).map(([v, l, n]) => `<button type="button" role="option" data-hset="${k}:${esc(v)}" aria-selected="${v === cur}">${esc(l)}${n != null ? `<em>${n}</em>` : ''}${v === cur ? ic('check', 16, 2.6) : ''}</button>`).join('')}</div>`;
+}
+let FEED = [];
+function renderFeed() {
+  if (!ALL.length) return;
+  const so = H_SORTS.find(x => x[0] === H.sort);
+  const L = homeList().sort(so[2]); FEED = arrange(L);
+  $('#hbar').innerHTML = barHTML();
+  const n = Math.min(FEEDN, FEED.length);
+  $('#hfeed').innerHTML = (FEED.length ? `<p class="hcount">${L.length} 項優惠${H.sort === 'near' && !S.me ? ' · 未取得位置，按推薦排列' : ''}</p><div class="hcards">${FEED.slice(0, n).map(cardHTML).join('')}</div>${n < FEED.length ? `<button class="more" type="button" data-hmore>顯示其餘 ${FEED.length - n} 項</button>` : ''}`
+    : emptyHTML('search-x', '沒有符合的優惠', '試試其他字眼，或放寬片區、類別和篩選。', '<button class="pri" type="button" data-hclear="all">全部清除</button>')) + footHTML();
+}
+function renderHome() { if (!$('#hq')) homeShell(); renderTopics(); renderFeed(); }
+function toFeed() { // bring the list to the top of the screen, under the sticky bar
+  const home = $('#home'), bar = $('#hbar');
+  const y = bar.offsetTop - 4; if (home.scrollTop < y) home.scrollTo({ top: y, behavior: REDUCED ? 'auto' : 'smooth' });
+}
+function wantNear(then) {
+  if (S.me) { then(); return; }
+  const at = (Q.get('at') || '').split(',').map(Number);
+  if (at.length === 2 && at.every(isFinite)) { S.me = at; then(); return; }
+  if (!('geolocation' in navigator) || !window.isSecureContext) { toast('locate-off', '這個瀏覽器未能使用定位，請改按片區查看。'); return; }
+  navigator.geolocation.getCurrentPosition(p => { S.me = [p.coords.longitude, p.coords.latitude]; then(); },
+    err => toast('locate-off', err.code === 1 ? '未獲准取得位置。可在瀏覽器設定中允許，或改按片區查看。' : '暫時未能定位，請稍後再試。'),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+}
+
+/* ---------- 商戶頁 ---------- */
+let pageKey = '';
+function pageHTML(x) {
+  const o = x.members ? x.members[0] : x, tile = tileOf(o), name = nameOfItem(x);
+  const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
+  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o))) : o.addr.length ? stripAddr(branch(o)) : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const facts = [['活動期', periodText(o)], ['付款', payFact(o)], ['發起', runBy(o)], ['地點', addr]];
+  const shops = x.members ? shopsText(x.members, shared).split('、') : o.addr.length > 1 ? o.addr.map(stripAddr) : [];
+  const near = arrange(ALL.filter(m => m !== o && !(x.members || []).includes(m) && !m.x.length && (o.pl.length ? m.pl.some(i => o.pl.includes(i)) : false)).sort(byValue));
+  const around = near.length >= 2 ? near : arrange(ALL.filter(m => m !== o && !(x.members || []).includes(m) && m.d.some(d => o.d.includes(d))).sort(byValue));
+  const t = o.t && !WEAK.test(o.t) ? o.t : '';
+  const canMap = o.pl.length || o.d.length || o.x.length;
+  return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b>
+<button type="button" data-pg="fav" aria-pressed="${isFav(hcKey(x))}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
+<div class="pgs"><div class="pghero" style="background:${TINT[tile]}">${catImg(tile, 88)}</div>
+<h1>${hotB(o)}${esc(name)}</h1><p class="pgsub">${esc([areaText(o), TILES.find(t => t[0] === tile)?.[1] || o.cat].filter(Boolean).join(' · '))}</p>
+<div class="acts">${navLink(o, 'act')}${canMap ? `<button class="act" type="button" data-pg="map">${ic('map-pin', 17, 2.4)}地圖上看</button>` : ''}</div>
+<section class="pgo"><div class="pgoh">${t ? `<strong style="color:${KCOL[kOf(o)][1]}">${esc(t)}</strong>` : ''}<p>${esc(o.b || o.n)}</p></div>
+<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
+<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></section>
+${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.map(s => `<li>${esc(s)}</li>`).join('')}</ul></section>` : ''}
+${around.length ? `<section><h2>${near.length >= 2 ? '同一地點還有' : '附近還有'}<em>${around.length}</em></h2><div class="hcards">${around.slice(0, 6).map(cardHTML).join('')}</div></section>` : ''}
+<p class="note">簡介為自行整理的要點，名額、時段和細則以官方條款為準。</p></div>`;
+}
+function openPage(key, push = true) {
+  const x = itemOf(key); if (!x) return;
+  const pg = $('#page'), was = !pg.hidden;
+  pageKey = key; pg.innerHTML = pageHTML(x); pg.hidden = false; pg.querySelector('.pgs').scrollTop = 0;
+  document.body.dataset.page = '1';
+  if (push) try { history.pushState({ ...(history.state || {}), pg: key }, ''); } catch (e) {}
+  if (!was) pg.querySelector('[data-pg=back]').focus({ preventScroll: true });
+}
+let afterPop = null; // what to do once the page's own history step is gone (going to the map must not be undone by it)
+function closePage(fromPop, then) {
+  const pg = $('#page');
+  if (!pg || pg.hidden) { if (then) then(); return; }
+  pg.hidden = true; pg.innerHTML = ''; pageKey = ''; delete document.body.dataset.page;
+  if (!fromPop && history.state && history.state.pg) { afterPop = then || null; history.back(); } else if (then) then();
+}
+addEventListener('popstate', () => {
+  const k = history.state && history.state.pg; if (k) { openPage(k, false); return; }
+  closePage(true); const f = afterPop; afterPop = null; if (f) f();
+});
+
+/* ---------- 收藏: kept only in this browser ---------- */
+const FAV_KEY = 'mm-fav';
+let FAV = {}; try { FAV = JSON.parse(localStorage.getItem(FAV_KEY) || '{}') || {}; } catch (e) { FAV = {}; }
+const isFav = k => !!FAV[k];
+function toggleFav(k, name) {
+  if (FAV[k]) delete FAV[k]; else FAV[k] = { n: name, at: TODAY };
+  try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (e) {}
+  toast('bookmark', FAV[k] ? '已加入收藏' : '已移除收藏');
+}
+function renderFavs() {
+  const keys = Object.keys(FAV), live = [], gone = [];
+  keys.forEach(k => { const x = itemOf(k); x ? live.push(x) : gone.push(k); });
+  $('#favs').innerHTML = `<header class="th"><h1>收藏</h1><p>只存在這部手機的瀏覽器裡。</p></header>${live.length ? `<div class="hcards">${live.map(cardHTML).join('')}</div>` : ''}
+${gone.length ? `<h2 class="tsub">已結束或已下架</h2><div class="card">${gone.map(k => `<div class="row gone"><span class="rt"><span class="tt">${esc(FAV[k].n)}</span></span><button type="button" data-unfav="${esc(k)}">移除</button></div>`).join('')}</div>` : ''}
+${!keys.length ? emptyHTML('bookmark', '還沒有收藏', '在商戶頁按右上角的書籤，就會存到這裡。', '<button class="pri" type="button" data-tab="home">去看優惠</button>') : ''}`;
+}
+function renderMore() {
+  const up = DATA ? fmt(DATA.updated) : '';
+  const seg = (opts, cur) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-pref="${v}" aria-pressed="${cur === v}">${l}</button>`).join('')}</div>`;
+  $('#more').innerHTML = `<header class="th"><h1>更多</h1></header>
+<div class="card mset"><b>你有中國銀行澳門的銀聯卡嗎？</b><p>用來排列優惠：選「沒有」時，只限中銀卡的優惠會排在後面並變淡。只存在這部手機。</p>${seg([['all', '都看看'], ['boc', '有'], ['other', '沒有']], PREF || 'all')}</div>
+<div class="card"><button class="row" type="button" data-act="about"><span class="rt"><span class="tt">關於本網站</span><span class="mt">獨立整理，非官方網站${up ? ` · 資料更新至 ${up}` : ''}</span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button>
+<button class="row" type="button" data-act="tour"><span class="rt"><span class="tt">使用教學</span><span class="mt">半分鐘看看怎樣用</span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button></div>`;
+}
+
+/* ---------- tabs ---------- */
+const TABS = [['home', '首頁', 'house'], ['map', '地圖', 'map'], ['fav', '收藏', 'bookmark'], ['more', '更多', 'ellipsis']];
+function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderTopics(); renderFeed(); } else if (TAB === 'fav') renderFavs(); else if (TAB === 'more') renderMore(); if (pageKey) openPage(pageKey, false); }
+function setTab(t) {
+  if (t !== 'map') { closeFilters(); }
+  TAB = t; document.body.dataset.tab = t;
+  ['home', 'favs', 'more'].forEach(id => { $('#' + id).hidden = !((id === 'home' && t === 'home') || (id === 'favs' && t === 'fav') || (id === 'more' && t === 'more')); });
+  $('#tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  if (t === 'map') { $('#top').append(fp); if (map) map.resize(); setDetent(detent === 'full' ? 'full' : 'half', false); render(); }
+  else { if (t === 'home') $('#home').append(fp); refreshTabs(); }
+}
+function initTabs() {
+  for (const id of ['home', 'favs', 'more']) { const el = document.createElement('div'); el.id = id; el.className = 'tabpage'; el.hidden = true; document.body.append(el); }
+  const pg = document.createElement('div'); pg.id = 'page'; pg.hidden = true; pg.setAttribute('role', 'dialog'); pg.setAttribute('aria-modal', 'true'); pg.setAttribute('aria-label', '商戶'); document.body.append(pg);
+  const nav = document.createElement('nav'); nav.id = 'tabs'; nav.setAttribute('aria-label', '主要分頁'); nav.setAttribute('role', 'tablist');
+  nav.innerHTML = TABS.map(([k, l, i]) => `<button type="button" role="tab" data-tab="${k}">${ic(i, 22, 2)}<span>${l}</span></button>`).join('');
+  document.body.append(nav);
+  renderHome();
+  // a shared offer or an area in the address opens the map, as before; otherwise the directory comes first
+  setTab(Q.get('o') || S.sel ? 'map' : 'home');
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button[data-tab]'); if (t) { closePage(); if (t.dataset.tab === TAB && TAB === 'home') $('#home').scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); else setTab(t.dataset.tab); return; }
+  const b = e.target.closest('[data-tile],[data-topic],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav]');
+  if (!b) { if (dropOpen && !e.target.closest('#hbar')) { dropOpen = ''; $('#hbar').innerHTML = barHTML(); } return; }
+  const d = b.dataset;
+  if (d.open) { openPage(d.open); return; }
+  if (d.unfav) { delete FAV[d.unfav]; try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (er) {} renderFavs(); return; }
+  if (d.pg) {
+    const x = itemOf(pageKey), o = x && (x.members ? x.members[0] : x);
+    if (d.pg === 'back') closePage();
+    else if (d.pg === 'fav' && x) { toggleFav(pageKey, nameOfItem(x)); b.setAttribute('aria-pressed', String(isFav(pageKey))); }
+    else if (d.pg === 'map' && o) {
+      const p = spotOf(o);
+      closePage(false, () => {
+        setTab('map');
+        if (o.x.length) navigate(AWAY);
+        else if (p) { const d = p.d || o.d[0]; if (d) navigate({ type: 'district', name: d }); setTimeout(() => selectPlace(p.i), 400); }
+        else if (o.d.length) navigate({ type: 'district', name: o.d[0] });
+      });
+    }
+    return;
+  }
+  dropOpen = d.hdd ? '' : dropOpen;
+  if (d.tile) {
+    if (d.tile === 'near') { wantNear(() => { H.sort = 'near'; FEEDN = 20; renderFeed(); toFeed(); }); return; }
+    H.cat = d.tile === 'all' ? 'all' : d.tile; if (d.tile === 'all') { H.topic = ''; H.area = 'all'; }
+  } else if (d.topic) {
+    if (d.topic === 'away') { H.area = H.area === 'away' ? 'all' : 'away'; H.topic = ''; }
+    else { H.topic = H.topic === d.topic ? '' : d.topic; if (H.topic) { H.area = 'all'; H.cat = 'all'; } if (H.topic === 'hot') H.sort = 'best'; if (H.topic === 'soon') H.sort = 'soon'; }
+  } else if (d.hdd) {
+    dropOpen = b.getAttribute('aria-expanded') === 'true' ? '' : d.hdd; $('#hbar').innerHTML = barHTML(); return;
+  } else if (d.hset) {
+    const [k, v] = d.hset.split(':'); dropOpen = '';
+    if (k === 'sort' && v === 'near') { wantNear(() => { H.sort = 'near'; renderFeed(); }); $('#hbar').innerHTML = barHTML(); return; }
+    H[k] = v;
+  } else if (d.hclear) {
+    if (d.hclear === 'topic') { if ((H.topic === 'soon' && H.sort === 'soon') || (H.topic === 'hot' && H.sort === 'best')) H.sort = 'rec'; H.topic = ''; }
+    else if (d.hclear === 'q') { H.q = ''; $('#hq').value = ''; }
+    else { Object.assign(H, { q: '', area: 'all', cat: 'all', sort: 'rec', topic: '' }); $('#hq').value = ''; S.src = 'all'; S.orgs.clear(); S.pay = 'all'; }
+  } else if (d.hmore !== undefined) { FEEDN += 20; renderFeed(); return; }
+  FEEDN = 20; renderTopics(); renderFeed(); if (d.tile || d.topic) toFeed();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#page').hidden && tour.hidden && dlg.hidden) closePage(); });
 
 boot();
 })();
