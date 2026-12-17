@@ -144,7 +144,7 @@ function renderSum() {
   else t = cat || '全部優惠';
   if (wide) t = '全澳通用 · 這裡也可用';
   const own = S.q.trim() || S.place !== null || S.near || wide; // lists the chips don't count
-  $('#sum').hidden = !!S.sel && !isColl(S.sel) && !own; // an area's own list: its name is in the top bar, its category in the chips
+  $('#sum').hidden = (!!S.sel && !isColl(S.sel) || !S.sel && !cat) && !own; // an area's own list: its name is in the top bar, its category in the chips
   $('#sum').innerHTML = `<b class="${cat && KEY[cat] ? 'k' + KEY[cat] : ''}">${t}</b>${own ? `<span>${n} 項</span>` : ''}`;
 }
 
@@ -191,6 +191,8 @@ function glyphOf(o) {
   const t = o.n + ' ' + o.b; for (const [re, g] of GLYPH) if (re.test(t)) return g;
   return CATI[o.cat] || 'sparkles';
 }
+const payNote = o => o.el !== 'boc' || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
+const dateNote = o => o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY);
 const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
 const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
 function tagHTML(o) {
@@ -212,18 +214,22 @@ const says = o => !!o.b && adds(o) && norm(o.b) !== norm(o.v + o.n);
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
 function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
-  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? branch(o) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = says(o); // what you actually get, right in the row
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${sub && WEAK.test(o.t || '優惠') ? '' : tagHTML(o)}</summary>
 <div class="ob">${photoHTML(o, 'oph')}
-<dl><dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
+<dl>${dateNote(o) ? `<dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd>` : ''}<dt>地點</dt><dd>${esc(addr)}</dd>${payNote(o) ? `<dt>付款</dt><dd>${esc(o.pay)}</dd>` : ''}</dl>
 ${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
 
 // 帶我去: the phone's own maps app, at the branch nearest to what the visitor is looking at
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const ANDROID = /Android/i.test(navigator.userAgent);
+function branch(o) { // the branch the map card or 帶我去 points at
+  const p = spotOf(o), i = p && o.pk ? o.pk.indexOf(PL.indexOf(p)) : -1;
+  return o.addr[i >= 0 ? i : 0];
+}
 function spotOf(o) {
   if (!o.pl || !o.pl.length) return null;
   if (S.place !== null && o.pl.includes(S.place)) return PL[S.place];
@@ -325,7 +331,7 @@ function hcHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
   const ph = photoHTML(x, 'hph');
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b><span>${ic('map-pin', 11, 2.4)}${esc(pl)}</span>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
@@ -335,7 +341,7 @@ function stripHTML(x) {
   const cond = o.b && adds(o) && norm(o.b) !== norm(o.n) ? o.b : '';
   const ph = photoHTML(x, 'hph');
   return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" role="button" tabindex="0" data-hc="${esc(hcKey(x))}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b>${cond ? `<p class="hcb">${esc(cond)}</p>` : ''}
-<div class="hcm"><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span><span class="dot">·</span><span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
+<div class="hcm">${[payNote(o) ? `<span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '', dateNote(o) ? `<span>${o.left <= SOON ? soonText(o.left) : `至 ${fmt(o.e)}`}</span>` : ''].filter(Boolean).join('<span class="dot">·</span>')}${x.members ? '' : navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
 function hrow(key, title, items, more, k) {
   const all = arrange(items), top = all.slice(0, 8);
@@ -361,7 +367,7 @@ function bySections(rest) {
   }).join('');
 }
 function footHTML() {
-  return `<p class="note">以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
+  return `<p class="note">${BATCH ? `多數優惠至 ${fmt(BATCH)}，用中銀銀聯二維碼付款；不同的會註明 · ` : ''}以官方條款為準 · <button type="button" data-act="about">關於本網站</button></p>`;
 }
 
 function renderList() {
@@ -445,7 +451,7 @@ function awayCard() { // the way into 澳門以外, at the end of the start page
   const g = ALL.filter(o => o.x.length && passF(o) && passCat(o));
   if (!g.length) return '';
   const kinds = AWAY_G.map(a => a[0]).filter(k => g.some(o => (o.g || '其他') === k && k !== '其他'));
-  return `<section class="sx"><div class="sxh"><h3>澳門以外</h3></div><div class="card away"><button class="row sug" type="button" data-sel="away:澳門以外"><span class="tile">${ic('plane', 18, 2)}</span><span class="rt"><span class="tt">澳門以外 <small>${g.length} 項</small></span><span class="mt"><span>${kinds.map(k => k.replace('·', '')).join('、')}</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button></div></section>`;
+  return `<section class="sx"><div class="card away"><button class="row sug" type="button" data-sel="away:澳門以外"><span class="tile">${ic('plane', 18, 2)}</span><span class="rt"><span class="tt">澳門以外 <small>${g.length} 項</small></span><span class="mt"><span>${kinds.map(k => k.replace('·', '')).join('、')}</span></span></span>${ic('chevron-right', 16, 2.6, 'dis0')}</button></div></section>`;
 }
 // Offers that work anywhere in Macau (or online) also work here: a chip at the top, not a footnote under the list.
 const wideOn = () => S.sel && !isColl(S.sel) && !narrowed();
