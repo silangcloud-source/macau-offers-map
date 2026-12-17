@@ -141,6 +141,9 @@ def tag_of(s, name=''):
     """A short label for what the offer gives (88折, 滿100減20, 送100券...) and, where it can be compared, the most it saves in %."""
     if '抽獎' in name: return '抽獎', None
     t = re.sub(r'(MOP|澳門元|HK\$|HKD|港幣|CNY|人民幣|RMB|\$)\s*', '', s).replace(',', '')
+    m = re.search(r'(\d+)[，,、\s]*原價\s*(\d+)', t)  # 套餐MOP62，原價MOP78: a set price, and how much it takes off
+    if m and int(m.group(2)) > int(m.group(1)):
+        a_, b_ = int(m.group(1)), int(m.group(2)); return f'{a_}元', round(100 - 100 * a_ / b_)
     m = re.search(r'買([一二三四五])送([一二])', t)
     if m: return m.group(0), None
     m = re.search(r'(低至)?\s*(\d{1,2}(?:\.\d)?|[一二三四五六七八九])\s*折', t)

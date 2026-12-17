@@ -208,14 +208,15 @@ function metaHTML(o, place) {
   return `${ic('map-pin', 12, 2.4)}${d < 5000 ? `<span class="km">${distText(d)}</span><span class="dot">·</span>` : ''}<span class="pl">${esc(place)}</span>${payBit(o)}${w ? `<span class="dot">·</span>${w}` : ''}`;
 }
 // the summary line, when it says more than the tag (單點餐牌88折 says 單點餐牌; 8折優惠 says nothing more)
+const says = o => !!o.b && adds(o) && norm(o.b) !== norm(o.v + o.n);
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
 function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? o.addr.slice(0, 2).join('；') + (o.addr.length > 2 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
-  const sub = false; // the condition is in the opened offer
+  const sub = says(o); // what you actually get, right in the row
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
-<span class="mt">${metaHTML(o, placeOf(o))}</span></span>${tagHTML(o)}</summary>
-<div class="ob">${photoHTML(o, 'oph')}${o.b && adds(o) && norm(o.b) !== norm(o.n) && norm(o.b) !== norm(o.v + o.n) ? `<p>${esc(o.b)}</p>` : ''}
+<span class="mt">${metaHTML(o, placeOf(o))}</span></span>${sub && WEAK.test(o.t || '優惠') ? '' : tagHTML(o)}</summary>
+<div class="ob">${photoHTML(o, 'oph')}
 <dl><dt>活動期</dt><dd>${o.s && o.s > TODAY ? `${fmt(o.s)} – ${fmt(o.e)}` : `至 ${fmt(o.e)}`}</dd><dt>地點</dt><dd>${esc(addr)}</dd><dt>付款</dt><dd>${esc(o.pay)}</dd></dl>
 ${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
@@ -288,7 +289,7 @@ function venueHTML(g) {
   const o = g.members[0], key = 'v' + (VGN++);
   GROUPS[key] = g.members;
   const kind = g.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶';
-  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${g.members.some(m => m.hot) ? hotB({ hot: 1 }) : ''}${esc(o.v)} · ${g.members.length} ${kind}</span><span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
+  return `<details class="grp vg${usable(o) ? '' : ' nu'}" data-g="${key}" data-vg="${o.vg}"><summary class="row">${iconHTML(o)}<span class="rt"><span class="tt">${g.members.some(m => m.hot) ? hotB({ hot: 1 }) : ''}${esc(o.v)} · ${g.members.length} ${kind}</span>${says(o) ? `<span class="sb">${esc(o.b)}</span>` : ''}<span class="mt">${metaHTML(o, o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v)}</span></span>${tagHTML(o)}</summary><div class="gb"></div></details>`;
 }
 const itemHTML = x => x.members ? venueHTML(x) : offerHTML(x);
 // usable first, then the biggest comparable saving, then the soonest to end
