@@ -29,3 +29,8 @@
 ## 按卡看優惠
 
 `data/cards.json` 人手維護：每張卡的年費、積分等由發卡銀行網頁整理，`checked` 是核對日期，有期限的回贈放 `promo`（起止日期過後自動隱藏）。卡能用哪些優惠由 `app.js` 的 `fits()` 按 `適用方式` 判斷；只限金沙旅享卡的優惠由 `tools/build_site_data.py` 標記 `cd`。
+
+## Excel 總表
+
+`python -X utf8 tools/export_xlsx.py` 用 data/offers.json 和 source/unionpay_cards.csv 重做「文件」資料夾裡的 澳門著數總表.xlsx（不放進本倉庫，需要 openpyxl）。
+source/unionpay_cards.csv 是澳門發行的銀聯卡清單，同一張卡的不同等級寫成一行；「未確認」表示官網沒有寫明現在能否申請。
