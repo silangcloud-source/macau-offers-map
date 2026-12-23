@@ -54,11 +54,11 @@ def sheet(ws, name, heads, rows):
     ws.page_margins.left = ws.page_margins.right = 0.4; ws.print_title_rows = '1:1'
     return ws
 
-ws = sheet(wb.active, '優惠', [('商戶', 36), ('優惠', 62), ('類別', 8), ('片區', 24), ('付款', 18), ('發起', 15), ('結束', 12), ('官方頁', 9)], offers)
+ws = sheet(wb.active, '優惠', [('商戶', 36), ('優惠', 62), ('類別', 8), ('片區', 24), ('付款', 18), ('發起', 15), ('結束', 15), ('官方頁', 9)], offers)
 n = len(offers) + 1
 ws.conditional_formatting.add(f'G2:G{n}', FormulaRule(formula=['AND($G2<>"",$G2<TODAY())'], font=Font(color='A0A0A0', strike=True), stopIfTrue=True))
 ws.conditional_formatting.add(f'G2:G{n}', FormulaRule(formula=['AND($G2<>"",$G2-TODAY()<=3)'], font=Font(color='C8461F', bold=True)))
-ws = sheet(wb.create_sheet(), '銀聯卡', [('銀行', 18), ('卡名', 28), ('類型', 9), ('等級', 20), ('貨幣', 32), ('聯名／對象', 20), ('申請', 9), ('核對日期', 12), ('官方頁', 9)], cards)
+ws = sheet(wb.create_sheet(), '銀聯卡', [('銀行', 18), ('卡名', 28), ('類型', 9), ('等級', 20), ('貨幣', 32), ('聯名／對象', 20), ('申請', 9), ('核對日期', 15), ('官方頁', 9)], cards)
 ws.conditional_formatting.add(f'G2:G{len(cards) + 1}', FormulaRule(formula=['$G2="未確認"'], font=Font(color='A0A0A0')))
 info = wb.create_sheet('說明'); info.sheet_view.showGridLines = False; info.page_setup.paperSize = 9; info.page_setup.scale = 80; info.column_dimensions['A'].width = 14; info.column_dimensions['B'].width = 80
 for r in [('優惠資料', day(data['updated'])), ('優惠', '只列還未結束的；三天內結束的日期標紅。'), ('銀聯卡', '澳門發行的個人銀聯卡和企業卡，同一張卡的不同等級合併成一行。'),
