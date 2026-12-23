@@ -25,3 +25,7 @@
 - 圖示 [Lucide](https://lucide.dev/)（ISC）
 - 首頁專題橫幅（img/banner）：2026-12-17 用 Codex 的圖像生成功能為本站繪製，圖內只有固定標題（快將結束、折扣榜、銀聯卡都能用、出門在外及其小標），逐字核對過；會變的數字（幾項、低至幾折）是疊在圖上的網頁文字，隨資料更新
 - 類別立體圖示 [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)（MIT，縮成 96px 放在 img/cat，授權全文見 img/cat/LICENSE-fluentui-emoji.txt）
+
+## 按卡看優惠
+
+`data/cards.json` 人手維護：每張卡的年費、積分等由發卡銀行網頁整理，`checked` 是核對日期，有期限的回贈放 `promo`（起止日期過後自動隱藏）。卡能用哪些優惠由 `app.js` 的 `fits()` 按 `適用方式` 判斷；只限金沙旅享卡的優惠由 `tools/build_site_data.py` 標記 `cd`。
