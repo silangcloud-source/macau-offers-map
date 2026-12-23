@@ -234,6 +234,7 @@ for d in D:
         hay = ' '.join([str(d['活動名']), addr, summ])
         # what the shop is comes from its name and the offer; addresses only as a last resort (菜園, 大樓 and 套餐 misled it)
         if d.get('類型') in CAT_NAMES: cat, icon = d['類型'], CAT_NAMES[d['類型']]
+        elif '全澳' in dist and re.search(r'信用卡.*賞', str(d['活動名'])): cat, icon = '其他', 'credit-card'  # spend anywhere; the gift (a dining voucher) is not what it is about
         else:
             cat, icon = kind_of(' '.join([str(d['活動名']), summ]) + (' 行' if re.search(r'行$', name) else ''))
             if cat == '其他': cat, icon = kind_of(re.sub(r'樓|閣|苑|坊|軒|宴', '', hay))
@@ -258,8 +259,8 @@ for d in D:
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name),
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
-            # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better
-            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 else 0,
+            # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better unless capped at a few dollars
+            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*\d(?![\d,])', summ) else 0,
         })
 # one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
 VG = collections.defaultdict(list)
