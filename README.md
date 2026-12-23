@@ -32,5 +32,5 @@
 
 ## Excel 總表
 
-`python -X utf8 tools/export_xlsx.py` 用 data/offers.json 和 source/unionpay_cards.csv 重做「文件」資料夾裡的 澳門著數總表.xlsx（不放進本倉庫，需要 openpyxl）。
+`python -X utf8 tools/export_xlsx.py <路徑>/澳門著數總表.xlsx` 用 data/offers.json 和 source/unionpay_cards.csv 重做 Excel 總表（不放進本倉庫，需要 openpyxl）。
 source/unionpay_cards.csv 是澳門發行的銀聯卡清單，同一張卡的不同等級寫成一行；「未確認」表示官網沒有寫明現在能否申請。

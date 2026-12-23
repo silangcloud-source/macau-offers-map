@@ -1,9 +1,9 @@
 """Write the owner's Excel summary: 優惠 (offers still running), 銀聯卡 (UnionPay cards issued in Macau), 說明.
 
-    python -X utf8 tools/export_xlsx.py [--offers other/data/offers.json] [output.xlsx]
+    python -X utf8 tools/export_xlsx.py [--offers other/data/offers.json] output.xlsx
 
 Reads data/offers.json and source/unionpay_cards.csv. The workbook is rebuilt every time, so edits made in it are lost.
-Default output: Documents/澳門著數總表.xlsx (outside this repository). Needs openpyxl.
+Keep the output outside this repository. Needs openpyxl.
 """
 import argparse, csv, datetime as D, json, os
 from openpyxl import Workbook
@@ -12,7 +12,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter as col
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ap = argparse.ArgumentParser(); ap.add_argument('out', nargs='?', default=os.path.join(os.path.expanduser('~'), 'Documents', '澳門著數總表.xlsx'))
+ap = argparse.ArgumentParser(); ap.add_argument('out')
 ap.add_argument('--offers', default=f'{HERE}/data/offers.json'); ARGS = ap.parse_args(); OUT = ARGS.out
 TODAY = (D.datetime.now(D.timezone.utc) + D.timedelta(hours=8)).date()  # Macau
 F = 'Microsoft JhengHei'
