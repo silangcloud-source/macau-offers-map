@@ -92,7 +92,7 @@ json.dump(geo, open(f'{SITE}/data/geo.json', 'w', encoding='utf-8'), ensure_asci
 
 # ---------- offers ----------
 DFIX = {'筷子基·青洲·台山': '筷子基·青洲'}
-ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '銀聯': '銀聯'}
+ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '工銀澳門': '工銀', '澳門國際銀行': '國際', '銀聯': '銀聯'}
 RESORTS = [('上葡京', ['上葡京']), ('新濠影滙', ['新濠影滙', '新濠影匯', '影滙W', 'W酒店']), ('新濠天地', ['新濠天地', '摩珀斯', '頤居', '蘇濠']),
            ('威尼斯人', ['威尼斯人']), ('倫敦人', ['倫敦人']), ('巴黎人', ['巴黎人']), ('葡京人', ['葡京人']), ('美獅美高梅', ['美獅美高梅']),
            ('銀河', ['銀河']), ('百老匯', ['百老匯']), ('金沙度假區', ['金沙度假區'])]
@@ -179,6 +179,8 @@ def pay_of(p):
         return 'boc', '中銀二維碼或卡' if '二維碼' in p and '卡' in p.replace('二維碼', '') and '用銀聯二維碼' not in p else '中銀卡' if '二維碼' not in p else '中銀二維碼'
     if re.search(r'大豐|豐付寶', p): return 'bank', '新申請大豐卡' if '新申請' in p else '大豐銀聯卡'
     if re.search(r'BNU|大西洋', p): return 'bank', '大西洋銀聯卡'
+    if '工銀' in p: return 'bank', '工銀銀聯卡'
+    if '國際銀行' in p: return 'bank', '國際銀行銀聯卡'
     if '乘車碼' in p: return 'any', '銀聯乘車碼'
     return 'any', '任何銀聯卡'
 SPOTS, NOPLACE = [], set()
@@ -254,6 +256,8 @@ for d in D:
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name),
+            # offers for the holders of one card only (ids in data/cards.json)
+            **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better
             'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 else 0,
         })
