@@ -378,11 +378,15 @@ bare = lambda s: re.sub(r'（[^）]*）|信用卡|卡$', '', s)
 told = json.load(open(f'{SITE}/data/cards.json', encoding='utf-8'))['cards']
 CL, found = [], set()
 for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'unionpay_cards.csv'), encoding='utf-8-sig')):
-    m = next((c for c in told if c['bank'] == r['銀行'] and bare(c['n']) == bare(r['卡名'])), None)
+    m = next((c for c in told if c['bank'] == r['銀行'] and c['n'] == r['卡名']), None) or next((c for c in told if c['bank'] == r['銀行'] and '舊版' not in r['卡名'] and bare(c['n']) == bare(r['卡名'])), None)
     if m: found.add(m['id'])
     CL.append({'id': m['id'] if m else 'k' + format(zlib.crc32(f"{r['銀行']}|{r['卡名']}".encode()), '08x'), 'org': SHORT.get(r['銀行'], ''), 'bank': r['銀行'], 'n': r['卡名'], 'kind': r['類型'],
                'lv': r['等級'], 'cur': r['貨幣'], 'who': r['聯名／對象'], 'ok': r['申請'] == '可申請', 'url': r['官方頁'], 'at': r['核對日期']})
 json.dump(CL, open(f'{SITE}/data/cardlist.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+for g in json.load(open(f'{SITE}/data/cards.json', encoding='utf-8')).get('scenes', []): # the guide on the 信用卡 tab
+    lost = [x['c'] for x in g['cards'] if x['c'] not in found] + [i for i in g['offers'] if i not in {r['id'] for r in rows}]
+    over = [x['c'] for x in g['cards'] if x.get('e') and day(x['e']) < datetime.date.today()]
+    if lost or over: print('guide', g['l'], '| not on the site:', lost, '| ended:', over)
 print('cards', len(CL), 'with details', len(found), '| details with no row in the list:', [c['id'] for c in told if c['id'] not in found])
 
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
