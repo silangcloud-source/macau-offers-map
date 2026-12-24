@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:luso_zhicheng-2027-06-01@macau-offers-map
+DTSTAMP:20270529T000000Z
+DTSTART:20270529T100000
+DTEND:20270529T101500
+SUMMARY:至承綜合醫療中心優惠6月1日結束
+DESCRIPTION:指定醫療服務85折
+URL:https://silangcloud-source.github.io/macau-offers-map/s/luso_zhicheng
+ .html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:至承綜合醫療中心優惠6月1日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

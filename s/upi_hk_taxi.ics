@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_hk_taxi-2026-12-31@macau-offers-map
+DTSTAMP:20261228T000000Z
+DTSTART:20261228T100000
+DTEND:20261228T101500
+SUMMARY:香港的士優惠12月31日結束
+DESCRIPTION:香港市區、新界、大嶼山的士車費即減HK$5，每
+ 卡每日1次
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_hk_taxi.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:香港的士優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

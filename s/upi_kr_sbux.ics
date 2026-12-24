@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_kr_sbux-2027-03-31@macau-offers-map
+DTSTAMP:20270328T000000Z
+DTSTART:20270328T100000
+DTEND:20270328T101500
+SUMMARY:韓國星巴克優惠3月31日結束
+DESCRIPTION:先報名並刷卡，滿10\,000韓圜享85折，每次最多
+ 減5\,000韓圜，每月2次
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_kr_sbux.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:韓國星巴克優惠3月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

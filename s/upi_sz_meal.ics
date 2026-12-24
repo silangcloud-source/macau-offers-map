@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_sz_meal-2026-12-31@macau-offers-map
+DTSTAMP:20261228T000000Z
+DTSTART:20261228T100000
+DTEND:20261228T101500
+SUMMARY:深圳食飯、超市、百貨優惠12月31日結束
+DESCRIPTION:深圳指定商戶單筆滿CNY200享9折，最多減CNY50，
+ 每月1次
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_sz_meal.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:深圳食飯、超市、百貨優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

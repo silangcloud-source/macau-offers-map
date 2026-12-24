@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:gov_medical-2028-05-31@macau-offers-map
+DTSTAMP:20280528T000000Z
+DTSTART:20280528T100000
+DTEND:20280528T101500
+SUMMARY:醫療券優惠5月31日結束
+DESCRIPTION:永久性居民每人送MOP700醫療券，可在參與的私
+ 家診所用，也可轉給配偶、父母或子女
+URL:https://silangcloud-source.github.io/macau-offers-map/s/gov_medical.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:醫療券優惠5月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

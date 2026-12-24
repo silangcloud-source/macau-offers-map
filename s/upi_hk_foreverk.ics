@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_hk_foreverk-2027-03-31@macau-offers-map
+DTSTAMP:20270328T000000Z
+DTSTART:20270328T100000
+DTEND:20270328T101500
+SUMMARY:Forever K Jewelry（香港）優惠3月31日結束
+DESCRIPTION:指定分店正價貨品85折
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_hk_foreve
+ rk.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Forever K Jewelry（香港）優惠3月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:bnu_petisqueira-2027-02-07@macau-offers-map
+DTSTAMP:20270204T000000Z
+DTSTART:20270204T100000
+DTEND:20270204T101500
+SUMMARY:葡國美食天地優惠2月7日結束
+DESCRIPTION:全單9折
+URL:https://silangcloud-source.github.io/macau-offers-map/s/bnu_petisquei
+ ra.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:葡國美食天地優惠2月7日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

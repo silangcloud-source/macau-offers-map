@@ -26,8 +26,9 @@ def bnds(g):
     a, b, c, d = g.bounds; return [[r5(a), r5(b)], [r5(c), r5(d)]]
 
 # ---------- check the offers before writing anything ----------
-KINDS = {'銀聯活動', '銀行優惠·可用銀聯付款'}
-AWAY = ['內地', '香港', '海外']  # offers used outside Macau: listed in their own section, never on the map
+KINDS = {'銀聯活動', '銀行優惠·可用銀聯付款', '銀行優惠·未寫明銀聯', '日常優惠·不限付款'}  # the last: shops, museums, government schemes that need no particular card; never another payment company's offer
+RIVALS = re.compile(r'visa|master\s?card|萬事達|支付寶|alipay|微信支付|wechat pay|mpay|澳門通錢包|豐付寶錢包|太平洋|JCB|american express|美國運通', re.I)
+AWAY = ['內地', '香港', '台灣', '海外']  # offers used outside Macau: listed in their own section, never on the map
 # 場景: which part of a resident's week an offer belongs to; empty = not on the home page (still found by search). 合併: offers with the same words here
 # and the same saving become one card. The rules for choosing are in README.md, 「精選」.
 SCENES = {'每天': 'day', '食飯': 'eat', '日用': 'buy', '北上外遊': 'go', '週末': 'fun', '聚餐': 'meal'}
@@ -43,7 +44,10 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
     d = {k: (v or '').strip() for k, v in d.items()}; D[i - 2] = d
     at = f'row {i} ({d.get("活動名", "")[:24]})'
     for c in ['類別', '發起方', '活動名', '結束', '一句話簡介', '適用方式', '片區', '官方鏈接']:
-        if not d.get(c): bad.append(f'{at}: 「{c}」 is empty')
+        if not d.get(c) and not (c == '結束' and d.get('類別') == '日常優惠·不限付款'): bad.append(f'{at}: 「{c}」 is empty')  # a museum's free entry has no end date
+    if RIVALS.search(' '.join(d.get(c, '') for c in ('活動名', '一句話簡介', '適用方式'))): bad.append(f'{at}: names another payment company')
+    if (d.get('類別') == '日常優惠·不限付款') != bool(re.match('任何付款方式|毋須付款', d.get('適用方式', ''))): bad.append(f'{at}: 日常優惠·不限付款 goes with 「任何付款方式」 or 「毋須付款」 in 「適用方式」, and only with them')
+    if d.get('類別') == '銀行優惠·未寫明銀聯' and '銀聯' in d.get('適用方式', ''): bad.append(f'{at}: 「適用方式」 names 銀聯, so 「類別」 is 銀行優惠·可用銀聯付款')
     if d.get('類別') and d['類別'] not in KINDS: bad.append(f'{at}: 「類別」 must be one of {sorted(KINDS)}')
     for c in ['開始', '結束']:
         if d.get(c) and not is_date(d[c]): bad.append(f'{at}: 「{c}」 "{d[c]}" is not a YYYY-MM-DD date')
@@ -144,7 +148,11 @@ def subject_of(n):
 def tag_of(s, name=''):
     """A short label for what the offer gives (88折, 滿100減20, 送100券...) and, where it can be compared, the most it saves in %."""
     if '抽獎' in name: return '抽獎', None
-    t = re.sub(r'(MOP|澳門元|HK\$|HKD|港幣|CNY|人民幣|RMB|\$)\s*', '', s).replace(',', '')
+    cur = next((u for w, u in (('韓圜', '韓圜'), ('日圓', '日圓'), ('新台幣', '台幣')) if w in s), '')
+    if cur:  # 5,000 won is not MOP5,000: the label carries the currency
+        g, p = tag_of(s.replace('新台幣', '').replace('韓圜', '').replace('日圓', ''), name)
+        m = re.search(r'減(\d+)$', g); return (f'減{int(m.group(1)):,}{cur}' if m else g), p
+    t = re.sub(r'(等值)?(MOP|澳門元|HK\$|HKD|港幣|CNY|人民幣|RMB|\$)\s*|等值(?=\d)', '', s).replace(',', '')
     m = re.search(r'(\d+)[，,、\s]*原價\s*(\d+)', t)  # 套餐MOP62，原價MOP78: a set price, and how much it takes off
     if m and int(m.group(2)) > int(m.group(1)):
         a_, b_ = int(m.group(1)), int(m.group(2)); return f'{a_}元', round(100 - 100 * a_ / b_)
@@ -159,7 +167,11 @@ def tag_of(s, name=''):
         a, b = int(m.group(1)), int(m.group(2)); return f'滿{a}減{b}', round(100 * b / a)
     if '隨機' in t and '減' in t:
         m = re.search(r'最高\s*(\d+)', t); return (f'最高減{m.group(1)}' if m else '隨機立減'), None
+    if '免費入場' in t: return '免費', None
     if '半價' in t: return '半價', None
+    m = re.search(r'最多\s*(\d+)\s*資助', t)
+    if m: return f'資助{m.group(1)}', None
+    if re.search(r'(免收|豁免)一成服務費', t): return '免服務費', None
     m = re.search(r'減\s*(\d+)', t) or re.search(r'(\d+)\s*立減', t)
     if m: return f'減{m.group(1)}', None
     m = re.search(r'(\d+(?:\.\d+)?)\s*%\D{0,4}回贈', t)  # 1.5%即時回贈: a share of the bill, not an amount
@@ -193,13 +205,18 @@ def days_of(s):
     return None
 def pay_of(p):
     """Who can pay this way: boc (needs Bank of China Macau), bank (another named bank's card) or any (any UnionPay card); and a short label."""
+    if '任何付款方式' in p: return 'any', '不限付款方式'
+    if p.startswith('毋須付款'): return 'any', '毋須用卡'
+    if '銀聯' not in p and '中銀' not in p:  # the bank's terms name its own cards, not UnionPay
+        m = re.search(r'大豐|大西洋|工銀|國際銀行', p)
+        if m: return 'bank', m.group(0) + ('信用卡' if '信用卡' in p else '卡')
     if '中銀' in p:
         return 'boc', '中銀二維碼或卡' if '二維碼' in p and '卡' in p.replace('二維碼', '') and '用銀聯二維碼' not in p else '中銀卡' if '二維碼' not in p else '中銀二維碼'
     if re.search(r'大豐|豐付寶', p): return 'bank', '新申請大豐卡' if '新申請' in p else '大豐銀聯卡'
     if re.search(r'BNU|大西洋', p): return 'bank', '大西洋銀聯卡'
     if '工銀' in p: return 'bank', '工銀銀聯卡'
     if '國際銀行' in p: return 'bank', '國際銀行銀聯卡'
-    if '乘車碼' in p: return 'any', '銀聯乘車碼'
+    if '乘車碼' in p and '拍卡' not in p: return 'any', '銀聯乘車碼'
     return 'any', '任何銀聯卡'
 SPOTS, NOPLACE = [], set()
 def spot(a):
@@ -268,7 +285,7 @@ for d in D:
         others = [u for u in re.split(r'[\s；;、,]+', str(d.get('其他官方鏈接') or '')) if u.startswith('http')]
         # a missing start date means the offer is already running
         rows.append({
-            'id': str(d.get('來源ID') or len(rows)), 'k': 'up' if d['類別'] == '銀聯活動' else 'bank',
+            'id': str(d.get('來源ID') or len(rows)), 'k': {'銀聯活動': 'up', '日常優惠·不限付款': 'free'}.get(d['類別'], 'bank'),
             'org': ORG.get(d['發起方'], d['發起方']), 'orgFull': d['發起方'], 'n': name, 'v': venue.strip(), 'b': summ,
             's': str(d['開始'])[:10] if d['開始'] else '', 'e': str(d['結束'])[:10] if d['結束'] else '9999-12-31', 'pay': d['適用方式'], 'addr': branches,
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
@@ -276,11 +293,11 @@ for d in D:
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
             **({'sc': SCENES[d['場景']]} if d.get('場景') else {}), **({'mg': d['合併']} if d.get('場景') and d.get('合併') else {}),
             **({'wd': days_of(summ)} if days_of(summ) else {}),
-            't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name),
+            't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name), **({'na': 1} if d['類別'] == '銀行優惠·未寫明銀聯' else {}),
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better unless capped at a few dollars
-            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*\d(?![\d,])', summ) else 0,
+            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*1?\d(?![\d,])', summ) else 0,
         })
 # one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
 VG = collections.defaultdict(list)
@@ -323,7 +340,7 @@ os.makedirs(OUT_S, exist_ok=True)
 made = {}
 def share(slug, name, r, query):
     deal = '' if r['t'] in ('', '優惠') else f'｜{r["t"]}'
-    made[f'{slug}.html'] = page(slug, f'{name}{deal}', f'{r["b"]}。至{md(r["e"])}，{r["pt"] or r["pay"]}可用。非官方整理，以官方條款為準。', query)
+    made[f'{slug}.html'] = page(slug, f'{name}{deal}', f'{r["b"]}。{"至" + md(r["e"]) if r["e"] < "9999" else "長期"}，{r["pt"] or r["pay"]}{"" if r["k"] == "free" else "可用"}。非官方整理，以官方條款為準。', query)
     if r['e'] < '9999': made[f'{slug}.ics'] = ics(slug, name, r)
 MG = collections.defaultdict(list)
 for r in rows:
@@ -334,7 +351,7 @@ for (mg, t), g in MG.items():
     if len(g) < 2: continue
     code = f'g-{zlib.crc32(f"{mg}|{t}".encode()):08x}'; names = list(dict.fromkeys(short(r['n']) for r in g))
     for r in g: r['gs'] = code
-    share(code, '、'.join(names) if len(names) <= 4 else mg, min(g, key=lambda r: r['e']), f'o={g[0]["id"]}&g=1')
+    share(code, '、'.join(names) if len(names) <= 4 else f'{"、".join(names[:2])}等 {len(names)} 間' if g[0]['x'] else mg, min(g, key=lambda r: r['e']), f'o={g[0]["id"]}&g=1')
 for f in os.listdir(OUT_S):
     if f not in made and re.fullmatch(r'[A-Za-z0-9_-]+\.(html|ics)', f): os.remove(f'{OUT_S}/{f}')
 for f, t in made.items(): open(f'{OUT_S}/{f}', 'w', encoding='utf-8', newline='').write(t)

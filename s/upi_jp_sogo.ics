@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_jp_sogo-2027-12-31@macau-offers-map
+DTSTAMP:20271228T000000Z
+DTSTART:20271228T100000
+DTEND:20271228T101500
+SUMMARY:日本西武、SOGO百貨優惠12月31日結束
+DESCRIPTION:指定門店滿1\,000日圓（未連稅）享95折，可同
+ 時辦免稅
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_jp_sogo.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:日本西武、SOGO百貨優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

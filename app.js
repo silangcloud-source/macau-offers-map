@@ -73,7 +73,7 @@ const LISTS = {
   soon: { name: '快將結束', en: 'Ending soon', test: o => o.left <= SOON && o.e !== BATCH, note: '' },
 };
 const inSel = (o, sel = S.sel) => isAway(sel) ? o.x.length > 0 : isList(sel) ? !o.x.length && LISTS[sel.name].test(o) : !o.x.length && (!sel || (sel.type === 'area' ? o.ar.includes(sel.name) : o.d.includes(sel.name)));
-const where = o => o.x.length === 3 ? '澳門以外' : o.x.map(z => z === '內地' ? '中國內地' : z).join('、');
+const where = o => o.x.length >= 3 ? '澳門以外' : o.x.map(z => z === '內地' ? '中國內地' : z).join('、');
 const inPlace = o => S.place !== null ? o.pl.includes(S.place) : S.near ? o.pl.some(i => S.near.ids.has(i)) : true;
 const narrowed = () => S.place !== null || !!S.near;
 function passF(o, f = S) {
@@ -114,8 +114,8 @@ async function boot() {
     ...o, x: o.x || [], g: o.g || '', left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
     ar: [...new Set(o.d.map(d => AREA_OF[d]))], pl: [...new Set((o.pk || []).filter(i => i >= 0))],
     hay: norm([o.n, o.v, o.b, o.orgFull, o.pay, o.cat, ...o.addr, ...o.d, ...o.d.map(d => DIST[d].en), ...o.resorts,
-      o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : '銀行優惠',
-      o.mg || '', ...(o.x || []), o.x && o.x.length ? `澳門以外 境外 外地 ${o.g} ${o.x.includes('內地') ? '中國內地 大陸 國內' : ''}` : ''].join(' ')),
+      o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : o.k === 'free' ? '不限付款方式' : '銀行優惠',
+      o.mg || '', ...(o.x || []), o.x && o.x.length ? `澳門以外 境外 外地 ${o.g} ${o.x.includes('內地') ? '中國內地 大陸 國內' : ''} ${/韓國/.test(o.n + o.b) ? '首爾 釜山' : /日本|成田/.test(o.n + o.b) ? '東京 大阪' : /泰國/.test(o.n + o.b) ? '曼谷' : ''}` : ''].join(' ')),
   }));
   PICKN = bundle(ALL.filter(o => o.sc)).length;
   PL = (DATA.places || []).map(([x, y, p, name, lab], i) => ({ i, ll: [x, y], p, name, lab: lab || name }));
@@ -207,7 +207,7 @@ function glyphOf(o) {
   return CATI[o.cat] || 'sparkles';
 }
 const payNote = o => o.el !== 'boc' || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
-const dateNote = o => o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY);
+const dateNote = o => o.e < '9999' && (o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY));
 const band = o => !PHOTOS_ON ? '' : `<span class="hph ph0" aria-hidden="true">${ic(glyphOf(o), 34, 1.8)}</span>`;
 const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
 const iconHTML = (o, s = 34) => `<span class="kic k${kOf(o)}" aria-hidden="true">${ic(glyphOf(o), Math.round(s * 0.5), 2.2)}</span>`;
@@ -231,7 +231,7 @@ const says = o => !!o.b && adds(o) && norm(o.b) !== norm(o.v + o.n);
 const adds = o => norm(o.b).replace(norm(o.t || ''), '').replace(/優惠|可享|享有|享|折|。|，/g, '').length >= 3 && norm(o.b) !== norm(o.n);
 function offerHTML(o, inVenue) {
   const eb = o.x.length ? where(o) : ''; // outside Macau, where it can be used is the point
-  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : o.addr.length ? branch(o) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : o.addr.length ? branch(o) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const sub = says(o); // what you actually get, right in the row
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${sub && WEAK.test(o.t || '優惠') ? '' : tagHTML(o)}</summary>
@@ -357,16 +357,16 @@ function shopsText(members, shared) { // 百話廊（地舖）、盛焰（GM層�
     return m.n + (rest && rest.length <= 12 ? `（${rest}）` : '');
   }).join('、');
 }
-const periodText = o => `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
-const runBy = o => `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
-const payFact = o => `${o.pay}${usable(o) ? '' : '（你可能用不了）'}`;
+const periodText = o => o.e >= '9999' ? '長期' : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
+const runBy = o => o.k === 'free' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
+const payFact = o => `${o.pay}${o.na ? '；條款沒有寫明銀聯，付款前先問' : ''}${usable(o) ? '' : '（你可能用不了）'}`;
 function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const ph = photoHTML(x, 'hph') || band(o);
   const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
   const shops = x.members ? shopsText(x.members, shared) : '';
-  const addr = o.all ? '全澳參與商戶' : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o)) + ' 等')
+  const addr = o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o)) + ' 等')
     : o.addr.length ? stripAddr(branch(o)) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const facts = [o.b && ['優惠', o.b], shops && ['商戶', shops], addr && ['地點', addr], ['活動期', periodText(o)], ['付款', payFact(o)], ['發起', runBy(o)]].filter(Boolean);
   return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b><dl class="hcf">${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
@@ -1345,9 +1345,9 @@ function openAbout() {
   const up = DATA ? fmt(DATA.updated) : '';
   openDlg(`<header><h2 id="dt">關於本網站</h2>${xBtn}</header>
 <button class="retour" type="button" data-t-replay>${ic('info', 18, 2.2)}重看使用教學</button>
-<p>澳門著數地圖由個人獨立整理，把公開網頁上、條款寫明可用銀聯付款的澳門優惠，按片區放在地圖上，方便查看。本網站不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
+<p>澳門著數地圖由個人獨立整理，把公開網頁上澳門居民用得到的優惠整理在一起，以可用銀聯付款的為主，方便查看。本網站不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
 <h3>內容</h3>
-<p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。地圖上的圓點按地址自動對到 OpenStreetMap 的門牌和建築，可能有偏差；空心圓點只知道街道。「澳門以外」收錄在內地、香港或海外使用的優惠，只限條款寫明澳門發行的銀聯卡可用的項目，不在地圖上標示。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
+<p>每項優惠的簡介是自行改寫的要點，名額、時段和細則一律以官方條款為準；優惠可能提前結束。已結束的優惠會按你手機的日期自動隱藏。地圖上的圓點按地址自動對到 OpenStreetMap 的門牌和建築，可能有偏差；空心圓點只知道街道。「澳門以外」收錄在內地、香港、台灣或海外使用的優惠，只限澳門發行的銀聯卡用得到的項目，不在地圖上標示。少數銀行優惠的條款沒有寫明銀聯，優惠頁會註明；政府和博物館的居民福利不需要用卡。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
 <p>首頁和地圖只放精選，揀選看三點：居民平時會用、不用特意多花錢、容易去到。沒有收費排名；其餘優惠可用搜尋找到，地圖也可在篩選裡改看全部。</p>
 <p>優惠標籤（例如 88折、滿100減20）由官方簡介整理；「折扣最多」按可換算的最大折扣排列，只供參考。</p>
 <h3>私隱</h3>
@@ -1438,7 +1438,7 @@ const TILES = [
   ['hotel', '酒店餐廳', o => o.cat === '美食' && !!(o.v || o.resorts.length || o.addr.some(a => /酒店/.test(a)))], ['cash', '取錢繳費', isCash],
 ];
 const TILE = Object.fromEntries(TILES.map(t => [t[0], t]));
-const tileOf = o => isJewel(o) ? 'jewel' : isSpa(o) ? 'spa' : isCash(o) ? 'cash' : ({ 美食: 'food', 購物: 'shop', 娛樂: 'fun', 出行: 'travel' })[o.cat] || 'all';
+const tileOf = o => o.k === 'free' && /醫療/.test(o.n) ? 'pill' : isJewel(o) ? 'jewel' : isSpa(o) ? 'spa' : isCash(o) ? 'cash' : ({ 美食: 'food', 購物: 'shop', 娛樂: 'fun', 出行: 'travel' })[o.cat] || 'all';
 const catImg = (k, s) => `<img class="c3d" src="img/cat/${k}.png" width="${s}" height="${s}" alt="" decoding="async">`;
 const H_AREAS = [['all', '全部片區', () => true], ['澳門半島', '澳門半島'], ['氹仔', '氹仔'], ['路氹城', '路氹城'], ['路環', '路環'],
   ['wide', '全澳通用', o => o.all], ['web', '網上', o => o.web], ['away', '澳門以外', o => o.x.length > 0]]
@@ -1488,9 +1488,10 @@ const worth = x => { const o = head(x); return Math.min(o.p ?? 8, 25) + Math.min
 const byWorth = (a, b) => (H.near && S.me ? nearOf(a) - nearOf(b) : 0) || worth(b) - worth(a);
 // 最新活動: for two weeks from the day it began or was first listed (nw, set by tools/build_site_data.py)
 const NEWDAYS = 14, isNew = o => !!o.nw && dayN(TODAY) - dayN(o.nw) >= 0 && dayN(TODAY) - dayN(o.nw) < NEWDAYS;
-const minSpend = o => { const m = o.b.match(/滿\s*(?:MOP|HKD|CNY|RMB)?\s*([\d,]+)/); return m ? +m[1].replace(/,/g, '') : 0; };
+const minSpend = o => { // in patacas, roughly: 2,500 Taiwan dollars is not a big spend
+  const m = o.b.match(/滿\s*(?:等值)?(?:MOP|HK\$|HKD|CNY|RMB|新台幣)?\s*([\d,]+)/); return m ? +m[1].replace(/,/g, '') / (/新台幣/.test(o.b) ? 4 : /日圓/.test(o.b) ? 18 : /韓圜/.test(o.b) ? 170 : 1) : 0; };
 const newItems = () => ALL.filter(o => isNew(o) && usable(o)).sort((a, b) => b.nw.localeCompare(a.nw) || minSpend(a) - minSpend(b) || byValue(a, b));
-const EVERYDAY = 1000, newMain = () => { const L = newItems(), m = L.filter(o => minSpend(o) < EVERYDAY); return m.length ? m : L; };
+const EVERYDAY = 1000, newMain = () => { const L = newItems(), m = L.filter(o => minSpend(o) < EVERYDAY); return m.length ? m : [...L].sort((a, b) => minSpend(a) - minSpend(b)).slice(0, 2); };
 const newsDay = o => `${fmt(o.nw)}${o.nw === o.s ? '開始' : '收錄'}`;
 /* They live in a window at the side: a narrow tab in the page's right margin, so that it lies over no words; it steps aside while the page moves.
    The window slides in over the page and closes with a tap beside it, a swipe to the right, the × or the phone's own back. */
@@ -1543,7 +1544,8 @@ const itemOf = key => {
 };
 const shortName = n => n.replace(/(?<=..)(火鍋|餐廳|超自然空間)$/, '').replace(/^澳門(?=team)/, '');
 const nameOfItem = x => {
-  if (x.mg && x.members) { const n = uniq(x.members.map(m => shortName(m.n))); return n.length <= 4 ? n.join('、') : x.mg; }
+  if (x.mg && x.members) { const n = uniq((x.members[0].x.length ? [...x.members].sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b)) : x.members).map(m => shortName(m.n))); // the sheet's order: best-known first, the same on every page
+    return n.length <= 4 ? n.join('、') : x.members[0].x.length ? `${n.slice(0, 2).join('、')}等 ${n.length} 間` : x.mg; }
   return x.members ? `${x.members[0].v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : x.n;
 };
 const venuesOf = x => uniq(x.members.map(m => (m.resorts[0] || m.v).replace(/酒店$/, '')));
@@ -1826,7 +1828,7 @@ function pageHTML(x) {
   if (x.mg && x.members) return groupPageHTML(x);
   const o = head(x), tile = tileOf(o), name = nameOfItem(x);
   const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
-  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o))) : o.addr.length ? stripAddr(branch(o)) : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
+  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o))) : o.addr.length ? stripAddr(branch(o)) : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const facts = [['活動期', periodText(o)], ['付款', payFact(o)], ...(o.addr.length > 1 || x.members ? [] : [['地點', addr]])];
   const shops = x.members ? shopsText(x.members, shared).split('、') : o.addr.length > 1 ? o.addr.map(stripAddr) : [];
   const mine = m => m !== o && !(x.members || []).includes(m) && isPick(m) && usable(m), hour = m => o.pl.some(i => m.pl.includes(i));
@@ -1970,7 +1972,7 @@ ${srcNote(f.date, f.url, '數字按該會圖表的柱高量度，取至一位小
 /* ---------- 優惠 tab: the whole directory on one screen. Each offer is in exactly one category (the first that fits), so the numbers add up ---------- */
 const RE_MED = /藥房|藥店|藥業|醫院|醫療|體檢|物理治療|診所|眼鏡/;
 const DIR = [
-  ['away', '內地海外', 'bag', o => o.x.length > 0], ['bank', '付款獎賞', 'cash', o => /信用卡|簽賬賞|簽賬獎賞|購物賞/.test(o.n) || (o.cat === '其他' && (o.all || !o.addr.length))],
+  ['away', '澳門以外', 'bag', o => o.x.length > 0], ['bank', '付款獎賞', 'cash', o => o.k !== 'free' && (/信用卡|簽賬賞|簽賬獎賞|購物賞/.test(o.n) || (o.cat === '其他' && (o.all || !o.addr.length)))],
   ['med', '藥房健康', 'pill', o => o.cat !== '美食' && RE_MED.test(o.n)], ['jewel', '珠寶玉器', 'jewel', o => o.cat !== '美食' && !/購物城邦/.test(o.n) && (isJewel(o) || /玉器|翡翠/.test(o.n + o.b))],
   ['spa', '美容水療', 'spa', isSpa], ['play', '玩樂住宿', 'fun', o => o.cat === '娛樂' || (o.cat === '出行' && /住宿|客房|套票|會籍/.test(o.b))], ['ride', '搭車泊車', 'travel', o => o.cat === '出行'],
   ['hotel', '酒店餐廳', 'hotel', o => TILE.hotel[2](o)], ['eat', '街坊食店', 'food', o => o.cat === '美食'], ['shop', '購物', 'shop', () => true]];
@@ -1979,6 +1981,10 @@ const DIRV = ['eat', 'hotel', 'med', 'shop', 'ride', 'play', 'away', 'spa', 'jew
 const dirOf = o => o.dg || (o.dg = DIR.find(d => d[3](o))[0]);
 const sumOf = (k, l, f) => { const n = ALL.filter(f).length; return n ? [k, l, n] : null; };
 let DMORE = false;
+const upTop = l => { // two for Macau, two for a trip, best first
+  const mo = l.filter(x => !head(x).x.length).sort((a, b) => (head(b).sc === 'day') - (head(a).sc === 'day')), go = l.filter(x => head(x).x.length);
+  return uniq([mo[0], go[0], mo[1], go[1], ...l].filter(Boolean)).slice(0, 4);
+};
 function renderAll() {
   const cell = ([k, l]) => `<button type="button" data-open="l:${k}"><span>${esc(l)}</span></button>`, has = k => ALL.some(o => dirOf(o) === k);
   const areas = H_AREAS.slice(1).map(([k, l, f]) => sumOf('area:' + k, l, f)).filter(Boolean), banks = [...BANKS, 'any'].map(b => ['bank:' + b, b === 'any' ? '任何銀聯卡' : b, countFor(b)]).filter(x => x[2]);
@@ -1986,15 +1992,17 @@ function renderAll() {
   const T = main.map(([k, l, i]) => tile(`data-open="l:cat:${k}"`, i, l)); T.splice(1, 0, ...lifeTiles(tile));
   $('#alls').innerHTML = `<header class="th thr"><h1>全部優惠<em lang="en">Offers</em></h1><button class="nearb" type="button" data-act="gosearch">${ic('search', 15, 2.6)}搜尋</button></header>
 <section class="dsec"><div class="dgrid">${T.join('')}${more.length ? DMORE ? more.map(([k, l, i]) => tile(`data-open="l:cat:${k}"`, i, l)).join('') : tile('data-dmore', 'all', '更多') : ''}</div></section>
-${(l => l.length ? `<section class="hsec upsec"><h2>${catImg('cash', 26)}銀聯活動<em lang="en">UnionPay</em></h2><p class="lfsay">銀聯主辦，多數任何銀聯卡都可參加。</p><div class="hcards">${l.slice(0, l.length > 5 ? 4 : 5).map(cardHTML).join('')}</div>${l.length > 5 ? foldHTML('d:up', `其餘 ${l.length - 4} 項`, `<div class="hcards">${l.slice(4).map(cardHTML).join('')}</div>`) : ''}</section>` : '')(bundle(ALL.filter(o => o.k === 'up' && usable(o)).sort((a, b) => !!b.sc - !!a.sc || worth(b) - worth(a))))}
+${(l => l.length ? `<section class="hsec upsec"><h2>${catImg('cash', 26)}銀聯活動<em lang="en">UnionPay</em></h2><p class="lfsay">銀聯主辦，多數任何銀聯卡都可參加。</p><div class="hcards">${upTop(l).map(cardHTML).join('')}</div>${l.length > 4 ? `<button class="more" type="button" data-open="l:up">全部 ${l.length} 項</button>` : ''}</section>` : '')(bundle(ALL.filter(o => o.k === 'up' && usable(o)).sort((a, b) => !!b.sc - !!a.sc || worth(b) - worth(a))))}
 <section class="folds">${foldHTML('d:area', '按地區找', `<div class="dtwo">${areas.map(cell).join('')}</div>`, 'big')}${foldHTML('d:bank', '按銀行卡找', `<div class="dtwo">${banks.map(cell).join('')}</div>`, 'big')}</section>
 ${ALL.length ? '' : emptyHTML('calendar-x', '這一批優惠已結束', '新一批整理好就會放上來。')}`;
 }
 const LS = {};
+const ZONES = ['內地', '香港', '台灣', '海外'];
 function listDef(key) {
   const [, t, k] = key.split(':'), area = H_AREAS.slice(1).map(([a, l, f]) => [a, l, f]), dirs = DIRV.map(d => [d[0], d[1], o => dirOf(o) === d[0]]);
   if (t === 'cat') { const d = DIR.find(x => x[0] === k); if (!d) return null; const items = ALL.filter(o => dirOf(o) === k), venue = o => (o.resorts[0] || '').replace(/酒店$/, '');
-    return { title: d[1], icon: d[2], items, subs: k === 'hotel' ? [...by(items.filter(venue), venue)].sort((a, b) => b[1].length - a[1].length).map(([v]) => [v, v, o => venue(o) === v]).concat([['-', '其他酒店', o => !venue(o)]]) : k === 'away' ? uniq(items.map(o => o.x[0])).map(x => [x, x, o => o.x.includes(x)]) : area.filter(a => a[0] !== 'away') }; }
+    return { title: d[1], icon: d[2], items, subs: k === 'hotel' ? [...by(items.filter(venue), venue)].sort((a, b) => b[1].length - a[1].length).map(([v]) => [v, v, o => venue(o) === v]).concat([['-', '其他酒店', o => !venue(o)]]) : k === 'away' ? ZONES.map(x => [x, x, o => o.x.includes(x)]) : area.filter(a => a[0] !== 'away') }; }
+  if (t === 'up') return { title: '銀聯活動', icon: 'cash', items: ALL.filter(o => o.k === 'up'), subs: [['mo', '澳門', o => !o.x.length], ...ZONES.map(x => [x, x, o => o.x.includes(x)])] };
   if (t === 'area') { const a = area.find(x => x[0] === k); return a && { title: a[1], icon: 'near', items: ALL.filter(a[2]), subs: dirs }; }
   if (t === 'bank') { const keep = BANK; BANK = k; const items = ALL.filter(usable); BANK = keep; return { title: k === 'any' ? '任何銀聯卡' : `${k}的卡`, icon: 'card', items, subs: dirs }; }
   return null;

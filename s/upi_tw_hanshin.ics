@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_tw_hanshin-2027-12-31@macau-offers-map
+DTSTAMP:20271228T000000Z
+DTSTART:20271228T100000
+DTEND:20271228T101500
+SUMMARY:台灣高雄漢神巨蛋優惠12月31日結束
+DESCRIPTION:單筆滿新台幣8\,000元減400元；滿30\,000元減1\,500
+ 元
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_tw_hanshi
+ n.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:台灣高雄漢神巨蛋優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

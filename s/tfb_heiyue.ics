@@ -6,14 +6,13 @@ UID:tfb_heiyue-2027-04-30@macau-offers-map
 DTSTAMP:20270427T000000Z
 DTSTART:20270427T100000
 DTEND:20270427T101500
-SUMMARY:喜粵8號及密利拿海鮮酒家優惠4月30日結束
-DESCRIPTION:喜粵8號85折（CTM銀聯雙幣鑽石卡）；密利拿海
- 鮮酒家9折（大豐信用卡）
+SUMMARY:喜粵8號優惠4月30日結束
+DESCRIPTION:餐飲85折
 URL:https://silangcloud-source.github.io/macau-offers-map/s/tfb_heiyue.ht
  ml
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:喜粵8號及密利拿海鮮酒家優惠4月30日結束
+DESCRIPTION:喜粵8號優惠4月30日結束
 TRIGGER:PT0S
 END:VALARM
 END:VEVENT

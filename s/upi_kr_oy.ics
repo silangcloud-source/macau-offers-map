@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_kr_oy-2027-02-28@macau-offers-map
+DTSTAMP:20270225T000000Z
+DTSTART:20270225T100000
+DTEND:20270225T101500
+SUMMARY:韓國Olive Young優惠2月28日結束
+DESCRIPTION:先報名，隨機減，最高減5\,000韓圜，每月2次
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_kr_oy.htm
+ l
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:韓國Olive Young優惠2月28日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

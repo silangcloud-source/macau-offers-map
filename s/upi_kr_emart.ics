@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_kr_emart-2027-01-31@macau-offers-map
+DTSTAMP:20270128T000000Z
+DTSTART:20270128T100000
+DTEND:20270128T101500
+SUMMARY:韓國Emart超市優惠1月31日結束
+DESCRIPTION:先報名，滿50\,000韓圜享9折，最多減10\,000韓圜
+ ，每月3次
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_kr_emart.
+ html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:韓國Emart超市優惠1月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_th_pay-2027-06-30@macau-offers-map
+DTSTAMP:20270627T000000Z
+DTSTART:20270627T100000
+DTEND:20270627T101500
+SUMMARY:泰國手機付款優惠6月30日結束
+DESCRIPTION:泰國全境用銀聯手機Pay拍付享97折，每次最多
+ 減100泰銖；2027年起最多減60泰銖
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_th_pay.ht
+ ml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:泰國手機付款優惠6月30日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

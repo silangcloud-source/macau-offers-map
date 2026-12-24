@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_tw_ever-2027-08-31@macau-offers-map
+DTSTAMP:20270828T000000Z
+DTSTART:20270828T100000
+DTEND:20270828T101500
+SUMMARY:台灣采盟免稅店優惠8月31日結束
+DESCRIPTION:手機付款單筆滿新台幣2\,000元減100元；刷卡滿6
+ \,000元減200元
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_tw_ever.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:台灣采盟免稅店優惠8月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR
