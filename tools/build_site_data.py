@@ -171,6 +171,8 @@ def tag_of(s, name=''):
     if m and re.search(r'送|享|獲|贈|領', t):
         th = re.search(r'滿\s*(\d+)', t)
         return f'送{m.group(1)}券', (round(100 * int(m.group(1)) / int(th.group(1))) if th and int(th.group(1)) > int(m.group(1)) else None)
+    m = re.search(r'送\s*(\d+)[^，；。\d]{0,10}?(券|推廣錢)', t)  # 送200銀河度假餐飲券, 送300推廣錢
+    if m: return f'送{m.group(1)}' + ('券' if m.group(2) == '券' else ''), None
     if re.search(r'券', t): return '送券', None
     if '抽獎' in t: return '抽獎', None
     if '迎新' in t: return '迎新禮', None
@@ -338,13 +340,41 @@ for f in os.listdir(OUT_S):
 for f, t in made.items(): open(f'{OUT_S}/{f}', 'w', encoding='utf-8', newline='').write(t)
 print('share pages', sum(f.endswith('.html') for f in made), 'calendar files', sum(f.endswith('.ics') for f in made))
 
+# ---------- 最新活動: the day an offer became news (it began, or it was first listed here while still fresh) ----------
+# source/added.csv keeps the day each offer was first listed; new ones are added to it here. The first import (2026-12-15) was not news in itself.
+ADDED = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'added.csv')
+added = {r['來源ID']: r['首次收錄'] for r in csv.DictReader(open(ADDED, encoding='utf-8-sig'))} if os.path.exists(ADDED) else {}
+day = datetime.date.fromisoformat
+fresh = [r for r in rows if r['id'] not in added]
+for r in fresh: added[r['id']] = datetime.date.today().isoformat()
+if fresh:
+    with open(ADDED, 'w', encoding='utf-8-sig', newline='') as f:
+        w = csv.writer(f, lineterminator='\r\n'); w.writerow(['來源ID', '首次收錄']); w.writerows(added.items())
+for r in rows:
+    if r['s'] and (day(added[r['id']]) - day(r['s'])).days <= 30:
+        r['nw'] = r['s'] if added[r['id']] <= '2026-12-15' else max(added[r['id']], r['s'])
+print('listed for the first time', len(fresh), '| news today', sum('nw' in r and 0 <= (datetime.date.today() - day(r['nw'])).days < 14 for r in rows))
+
+# ---------- 信用卡: every UnionPay card in source/unionpay_cards.csv; those introduced in data/cards.json keep their facts there ----------
+SHORT = {'中國銀行澳門': '中銀', '工銀澳門': '工銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '澳門國際銀行': '國際'}
+bare = lambda s: re.sub(r'（[^）]*）|信用卡|卡$', '', s)
+told = json.load(open(f'{SITE}/data/cards.json', encoding='utf-8'))['cards']
+CL, found = [], set()
+for r in csv.DictReader(open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'unionpay_cards.csv'), encoding='utf-8-sig')):
+    m = next((c for c in told if c['bank'] == r['銀行'] and bare(c['n']) == bare(r['卡名'])), None)
+    if m: found.add(m['id'])
+    CL.append({'id': m['id'] if m else 'k' + format(zlib.crc32(f"{r['銀行']}|{r['卡名']}".encode()), '08x'), 'org': SHORT.get(r['銀行'], ''), 'bank': r['銀行'], 'n': r['卡名'], 'kind': r['類型'],
+               'lv': r['等級'], 'cur': r['貨幣'], 'who': r['聯名／對象'], 'ok': r['申請'] == '可申請', 'url': r['官方頁'], 'at': r['核對日期']})
+json.dump(CL, open(f'{SITE}/data/cardlist.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+print('cards', len(CL), 'with details', len(found), '| details with no row in the list:', [c['id'] for c in told if c['id'] not in found])
+
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
         'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share',
-        'house', 'map', 'bookmark', 'ellipsis', 'check', 'chevron-down']  # every name needs a file in tools/lucide
+        'house', 'map', 'user', 'bookmark', 'ellipsis', 'check', 'chevron-down']  # every name needs a file in tools/lucide
 def inner(n):
     s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
     return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()
