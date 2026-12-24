@@ -23,7 +23,7 @@
 - 地圖資料 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 貢獻者（ODbL）、© [OpenMapTiles](https://openmaptiles.org/)；圖塊取自 [OpenFreeMap](https://openfreemap.org/)，已打包在 `map/`；`source/places.csv` 的位置也取自 OpenStreetMap（ODbL）
 - 地圖引擎 [MapLibre GL JS](https://maplibre.org/)（BSD-3-Clause）
 - 圖示 [Lucide](https://lucide.dev/)（ISC）
-- 首頁專題橫幅（img/banner）：2026-12-17 用 Codex 的圖像生成功能為本站繪製，圖內只有固定標題（快將結束、折扣榜、銀聯卡都能用、出門在外及其小標），逐字核對過；會變的數字（幾項、低至幾折）是疊在圖上的網頁文字，隨資料更新
+- 首頁頂部相片（img/hero）與場館相片（img/v）：來自 Wikimedia Commons 及 Openverse 的自由授權相片，作者與授權見 `data/photos.json` 和網站「關於本網站」。首頁用哪幾張由 `app.js` 的 `HEROES` 決定，相片上的優惠取自資料，優惠結束後該相片自動不顯示；換相片時同步改 `tools/bundle_photos.py` 的 `HERO` 再執行 `python tools/bundle_photos.py --hero`
 - 類別立體圖示 [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji)（MIT，縮成 96px 放在 img/cat，授權全文見 img/cat/LICENSE-fluentui-emoji.txt）
 
 ## 按卡看優惠

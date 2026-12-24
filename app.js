@@ -1313,8 +1313,8 @@ const TOUR = [
   { t: '歡迎使用澳門著數地圖', d: '這裡收集了條款寫明可用銀聯付款的澳門優惠。用半分鐘看看怎樣找到你想要的。' },
   { el: '#hsearch', t: '搜尋', d: '輸入商戶、酒店或片區名稱，例如「威尼斯人」「點心」，下面的列表會只留下相關優惠。' },
   { el: '#hgrid', t: '按類別找', d: '點一個類別，只看那一類優惠；「附近」按你的位置由近到遠排列，位置只在手機上計算。' },
-  { el: '#htop', t: '專題橫幅', d: '橫幅會自動轉，也可以左右滑：快將結束、折扣榜、不限中銀卡、澳門以外，點一下就列出來。' },
-  { el: '#hbar', t: '篩選與排序', d: '往下捲動時這一行會留在頂部：可按片區、類別篩選，按折扣或結束日期排序；「篩選」可按付款方式和銀行，也可說明你有沒有中銀卡。每項優惠的地點、日期、付款方式都直接寫在列表上。' },
+  { el: '#hquick', t: '按卡看，或看專題', d: '「按卡看優惠」選你手上的銀聯卡，只看用得到的；旁邊是快將結束、折扣榜、不限中銀卡和澳門以外，可以左右滑。' },
+  { el: '#hbar', t: '篩選與排序', d: '往下捲動時這一行會留在頂部：點「推薦」可改按折扣或結束日期排列，也可按片區、類別篩選；「篩選」可按付款方式和銀行，也可說明你有沒有中銀卡。點任何一項看詳情、導航和官方條款。' },
   { el: '#tabs', t: '地圖、收藏和更多', d: '「地圖」在地圖上看每項優惠的位置；「收藏」存下你想去的商戶（只存在這部手機）；「更多」有關於本網站和這個教學。' },
 ];
 const tour = document.createElement('div');
@@ -1386,12 +1386,13 @@ const RE_SPA = /水療|SPA|Spa|美容|護理|按摩|Beauty|美甲|髮型|抗衰|
 const isJewel = o => o.cat !== '美食' && (/珠寶|鐘錶|首飾|金飾|鑽石|玉器|金行/.test(o.n + o.v) || /首飾|金飾|珠寶/.test(o.b));
 const isSpa = o => o.cat !== '美食' && RE_SPA.test(o.n + o.v + o.b);
 const isCash = o => RE_CASH.test(o.n + o.b) || o.g === '外地取錢' || o.g === '留學·繳費';
-// the ten squares at the top; 附近 and 全部 are actions, the rest are kinds of offer (they may overlap: 酒店餐廳 is also 美食)
+// the row of pictures under the search; 附近 and 全部 are actions, the rest are kinds of offer (they may overlap: 酒店餐廳 is also 美食)
 const TILES = [
+  ['near', '附近', null],
   ['food', '美食', o => o.cat === '美食'], ['shop', '購物', o => o.cat === '購物'], ['fun', '娛樂', o => o.cat === '娛樂'], ['travel', '出行', o => o.cat === '出行'],
-  ['jewel', '珠寶', isJewel], ['spa', '水療美容', isSpa],
+  ['spa', '水療美容', isSpa], ['jewel', '珠寶', isJewel],
   ['hotel', '酒店餐廳', o => o.cat === '美食' && !!(o.v || o.resorts.length || o.addr.some(a => /酒店/.test(a)))], ['cash', '取錢繳費', isCash],
-  ['near', '附近', null], ['all', '全部', null],
+  ['all', '全部', null],
 ];
 const TILE = Object.fromEntries(TILES.map(t => [t[0], t]));
 const tileOf = o => isJewel(o) ? 'jewel' : isSpa(o) ? 'spa' : isCash(o) ? 'cash' : ({ 美食: 'food', 購物: 'shop', 娛樂: 'fun', 出行: 'travel' })[o.cat] || 'all';
@@ -1420,84 +1421,89 @@ const itemOf = key => {
   return BY_ID[key.slice(2)];
 };
 const nameOfItem = x => x.members ? `${x.members[0].v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : x.n;
-// Everything a row knows, written out on the row itself: nobody should have to open an offer to learn its terms.
-function factsOf(x) {
-  const o = x.members ? x.members[0] : x, shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
-  const many = o.addr.length > 1 ? o.addr.slice(0, 3).map(stripAddr).join('；') + (o.addr.length > 3 ? `；等 ${o.addr.length} 間` : '') : '';
-  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? '全澳參與商戶' : o.web ? '網上' : x.members ? (shared || stripAddr(o.addr[0] || '')) : many || (o.addr.length ? stripAddr(o.addr[0]) : (o.d.map(d => DIST[d].short).join('、') || '見官方條款'));
-  return [x.members ? ['商戶', shopsText(x.members, shared)] : null, [x.members || o.addr.length < 2 ? '地點' : `${o.addr.length} 間分店`, addr],
-    ['活動期', periodText(o)], ['付款', payFact(o), usable(o) ? '' : 'no'], ['發起', runBy(o)]].filter(Boolean);
+// 38折, 送100券, 1,288元: the figure large, the words around it small
+const dealHTML = t => esc(t).replace(/\d[\d.]*/g, n => `<b>${+n >= 1000 ? (+n).toLocaleString('en-US') : n}</b>`);
+const dealOf = o => o.t && !WEAK.test(o.t) ? `<span class="md">${/\d/.test(o.t) ? dealHTML(o.t) : `<b class="w">${esc(o.t)}</b>`}</span>` : '';
+// one line under each offer: where, until when, how to pay; the date turns amber only when it ends before most others do
+const spotText = x => {
+  const o = x.members ? x.members[0] : x;
+  if (x.members) return o.d[0] ? DIST[o.d[0]].short : ''; // the name already says which hotel
+  const a = o.x.length || o.all || o.web || o.addr.length > 1 || o.resorts[0] || !o.addr[0] ? '' : stripAddr(o.addr[0]).replace(/^(中國)?澳門(特別行政區)?(?=.{4})/, '').replace(/^嘉模堂區|，(餐廳|酒店)大樓$|[（(][^）)]*[）)]$/g, '');
+  return a && a.length <= 16 ? a : areaText(o);
+};
+function lineHTML(x) {
+  const o = x.members ? x.members[0] : x, d = S.me && H.sort === 'near' ? nearOf(o) : 1e9;
+  return [d < 1e8 ? distText(d) : '', esc(spotText(x)), o.left <= SOON && o.e !== BATCH ? `<b class="soon">${soonText(o.left)}</b>` : `至${fmt(o.e)}`,
+    usable(o) ? (o.el === 'any' ? `<b class="ok">${esc(o.pt)}</b>` : esc(o.pt)) : `<b class="no">${esc(o.pt)}，你可能用不了</b>`].filter(Boolean).map(t => `<span>${t}</span>`).join('');
 }
-const factsHTML = x => `<span class="mf">${factsOf(x).map(([k, v, c]) => `<span class="fk">${k}</span><span class="fv${c ? ' ' + c : ''}">${esc(v)}</span>`).join('')}</span>`;
-// A row reads like a voucher: what you get on the stub, then the whole offer.
+// A row answers four questions in reading order: who, how much, what exactly, and where / until when / with which card. The rest is one tap away.
 function cardHTML(x) {
-  const o = x.members ? x.members[0] : x, k = kOf(o), t = o.t && !WEAK.test(o.t) ? o.t : '', d = S.me && H.sort === 'near' ? nearOf(o) : 1e9;
-  const meta = [esc(areaText(o)), o.el !== 'boc' && usable(o) ? '<span class="ok">不限中銀卡</span>' : '',
-    o.s && o.s > TODAY ? `${fmt(o.s)}開始` : o.left <= SOON ? `<span class="soon">${soonText(o.left)}</span>` : '', d < 1e8 ? distText(d) : ''].filter(Boolean).join('<i>·</i>');
+  const o = x.members ? x.members[0] : x;
   return `<button class="mc${usable(o) ? '' : ' nu'}" type="button" data-open="${esc(hcKey(x))}">
-<span class="mtx"><span class="mn">${t ? `<em class="vt">${esc(t)}</em>` : ''}${o.hot ? '<i class="hot">HOT</i>' : ''}${esc(nameOfItem(x))}</span><span class="mb">${esc(o.b || o.n)}</span>${meta ? `<span class="mm">${meta}</span>` : ''}${factsHTML(x)}<span class="mgo">帶我去・官方條款${ic('chevron-right', 13, 2.8)}</span></span></button>`;
+<span class="mh"><span class="mn">${esc(nameOfItem(x))}${hotB(o)}</span>${dealOf(o)}</span><span class="mb">${esc(o.b || o.n)}</span><span class="mm">${lineHTML(x)}</span></button>`;
 }
 function homeShell() {
   const home = $('#home');
-  home.innerHTML = `<header class="hh"><div class="hrow"><h1 class="wm">澳門<b>著數</b></h1><button class="hbrand" type="button" data-act="about" aria-label="關於本網站：獨立整理，非官方網站">個人整理・非官方</button></div>
-<label class="hsr" id="hsearch">${ic('search', 17, 2.4)}<input id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商戶、酒店或片區" aria-label="搜尋商戶、酒店或片區"></label></header>
+  home.innerHTML = `<section id="hero" aria-roledescription="carousel" aria-label="精選優惠"><header class="hh"><h1 class="wm">澳門<b>著數</b></h1><button class="hbrand" type="button" data-act="about" aria-label="關於本網站：獨立整理，非官方網站">個人整理・非官方</button></header><div class="hs-t"></div><div class="hs-d" aria-hidden="true"></div></section>
+<div class="hbody"><label class="hsr" id="hsearch">${ic('search', 18, 2.4)}<input id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商戶、酒店或片區" aria-label="搜尋商戶、酒店或片區"></label>
 <nav id="hgrid" aria-label="類別">${TILES.map(([k, l]) => `<button type="button" data-tile="${k}"><span>${catImg(k, 40)}</span>${l}</button>`).join('')}</nav>
-<div id="hcard"></div>
-<div id="htop"></div>
+<div id="hquick"></div>
 <div id="hbar"></div>
-<div id="hfeed" aria-live="polite"></div>`;
+<div id="hfeed" aria-live="polite"></div></div>`;
   const hq = $('#hq'); let t = 0;
   hq.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { H.q = hq.value; FEEDN = 20; renderFeed(); }, 160); });
   hq.addEventListener('keydown', e => { if (e.key === 'Enter') { hq.blur(); toFeed(); } });
+  hq.addEventListener('focus', () => setTimeout(() => { const y = $('.hbody').offsetTop; if (home.scrollTop < y) home.scrollTop = y; }, 60)); // room for results above the keyboard
+  const tr = home.querySelector('.hs-t'); let raf = 0;
+  tr.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const i = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth)); home.querySelectorAll('.hs-d i').forEach((d, j) => d.classList.toggle('on', i === j)); }); }, { passive: true });
+  home.addEventListener('scroll', tintBar, { passive: true });
 }
-// The 專題 as a banner that turns by itself (not with reduced motion, not while touched or off screen).
-// Pictures drawn for this site carry only the fixed headline; the number that changes week to week is a live sticker on top.
-const BANNERS = [
-  { k: 'soon', bg: 'linear-gradient(110deg,#FF6A00,#E8173F)', deep: '#B3122F', kick: '限時', title: '快將結束', big: n => ['最後', n, '項'], sub: () => '一星期內結束，把握機會' },
-  { k: 'hot', img: 'deals', bg: 'linear-gradient(110deg,#D90F2A,#7A0620)', deep: '#7A0620', kick: '折扣榜', title: '折扣最多', big: (n, best) => best ? ['低至', best.t.replace(/^低至/, '').replace(/折$/, ''), '折'] : ['', n, '項'], sub: n => `${n} 項大折扣，由高至低排好` },
-  { k: 'free', img: 'anycard', bg: 'linear-gradient(110deg,#00A37A,#035E5A)', deep: '#035E5A', kick: '不限中銀卡', title: '銀聯卡都能用', big: n => ['', n, '項優惠'], sub: () => '用任何銀聯卡即可參加' },
-  { k: 'away', bg: 'linear-gradient(110deg,#1E9BFF,#1239B5)', deep: '#1239B5', kick: '澳門以外', title: '出門在外', big: n => ['', n, '項優惠'], sub: () => '內地・香港・海外消費與取錢' },
-];
-let banI = 0, banT = 0, banHold = 0;
-function renderTopics() {
-  const base = ALL.filter(o => passF(o)), el = $('#htop');
-  const slides = BANNERS.map(b => {
-    const f = H_TOPICS.find(t => t[0] === b.k)[2], l = base.filter(f); if (!l.length) return '';
-    const best = b.k === 'hot' ? l.filter(o => /折$/.test(o.t || '')).sort((a, c) => (c.p ?? -1) - (a.p ?? -1))[0] : null;
-    const [pre, num, post] = b.big(l.length, best);
-    return `<button class="ban-s" type="button" data-topic="${b.k}" style="--bg:${b.bg};--deep:${b.deep}" aria-pressed="${H.topic === b.k || (b.k === 'away' && H.area === 'away')}" aria-label="${esc(`${b.kick}：${b.title}，${pre}${num}${post}`)}">
-<img src="img/banner/${b.img || b.k}.webp?v=3" alt="" decoding="async"${b.k === 'soon' ? '' : ' loading="lazy"'}><span class="ban-st" aria-hidden="true">${pre ? `<small>${pre}</small>` : ''}<b>${esc(num)}</b><small>${esc(post)}</small></span></button>`;
-  }).filter(Boolean);
-  el.className = 'ban'; el.setAttribute('aria-roledescription', 'carousel'); el.setAttribute('aria-label', '專題');
-  el.innerHTML = `<div class="ban-t">${slides.join('')}</div>${slides.length > 1 ? `<div class="ban-d" aria-hidden="true">${slides.map((_, i) => `<i${i === 0 ? ' class="on"' : ''}></i>`).join('')}</div>` : ''}`;
-  const tr = el.querySelector('.ban-t');
-  banI = Math.min(banI, slides.length - 1); if (banI > 0) tr.scrollLeft = banI * tr.clientWidth;
-  let st = 0;
-  tr.addEventListener('scroll', () => { cancelAnimationFrame(st); st = requestAnimationFrame(() => {
-    banI = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
-    dots();
-  }); }, { passive: true });
-  function dots() {
-    const bd = el.querySelector('.ban-d'), sl = tr.children[banI]; if (!bd || !sl) return;
-    bd.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === banI));
-  }
-  dots();
-  const hold = () => { banHold = Date.now() + 8000; };
-  tr.addEventListener('pointerdown', hold, { passive: true }); tr.addEventListener('touchstart', hold, { passive: true }); tr.addEventListener('wheel', hold, { passive: true });
-  clearInterval(banT);
-  if (!REDUCED && slides.length > 1) banT = setInterval(() => {
-    if (document.hidden || TAB !== 'home' || !$('#page').hidden || !tour.hidden || Date.now() < banHold) return;
-    const r = tr.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return;
-    tr.scrollTo({ left: ((banI + 1) % slides.length) * tr.clientWidth, behavior: 'smooth' });
-  }, 4500);
+// The page opens on a real photo of a place, carrying the best offer you can use there today. The names are picked by eye (good pictures
+// of that very shop or venue only); the offer, its figure and its terms come from the data, so a photo leaves by itself when nothing is left there.
+const HEROES = ['水舞間', '新濠鋒', '上葡京', '倫敦人美食園', '澳門美高梅', '金光飛航'];
+const heroItem = k => {
+  const c = MYCARD && cardOf(MYCARD);
+  return PHOTOS[k] && arrange(ALL.filter(o => (o.sj === k || o.v === k) && o.t && !WEAK.test(o.t) && usable(o) && (!c || fits(c, o))).sort(byValue))[0];
+};
+const heroText = o => { // the clause that says what the figure on the photo is for
+  const n = (o.t.match(/[\d.]+/) || [''])[0], l = o.b.split('；');
+  return l.find(p => n && p.replace(/,/g, '').includes(n)) || l[0];
+};
+let heroSig = null;
+function renderHero() {
+  const el = $('#hero'), L = HEROES.map(k => [k, heroItem(k)]).filter(([, x]) => x), sig = L.map(([k, x]) => k + hcKey(x)).join();
+  if (sig === heroSig) return;
+  heroSig = sig; el.classList.toggle('none', !L.length);
+  el.querySelector('.hs-t').innerHTML = L.map(([k, x], i) => {
+    const o = x.members ? x.members[0] : x, name = nameOfItem(x);
+    return `<button class="hero-s" type="button" data-open="${esc(hcKey(x))}" aria-label="${esc(`${name}，${o.t}，${o.b}`)}"><img src="${esc(PHOTOS[k].hero || PHOTOS[k].src)}" alt="" decoding="async" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} onload="this.className='on'">
+<span class="hs-c"><span class="hs-l"><small>${esc([name.includes(k) ? spotText(x) : k, o.pt].filter(Boolean).join(' · '))}</small><b>${esc(name)}</b><em>${esc(heroText(o))}</em></span>${dealOf(o)}</span></button>`;
+  }).join('');
+  el.querySelector('.hs-t').scrollLeft = 0;
+  el.querySelector('.hs-d').innerHTML = L.length > 1 ? L.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('') : '';
+  tintBar();
+}
+// the phone's status bar follows what is under it: dark over the photo, light over everything else
+const barMeta = document.querySelector('meta[name=theme-color]'), barLight = barMeta.content;
+function tintBar() {
+  const h = $('#hero'), c = TAB === 'home' && $('#page').hidden && h && heroSig && $('#home').scrollTop < h.offsetHeight - 44 ? '#1C1C1F' : barLight;
+  if (barMeta.content !== c) barMeta.content = c;
+}
+// ways in that cut across the categories: the card in your wallet first, then the 專題
+function renderQuick() {
+  const base = ALL.filter(o => passF(o)), c = MYCARD && cardOf(MYCARD);
+  $('#hquick').innerHTML = (CARDS.cards.length ? `<button class="mycard" type="button" data-open="${c ? 'c:' + c.id : 'cards'}">${ic('credit-card', 16, 2.2)}<span>${c ? esc(c.n) : '按卡看優惠'}</span></button>` : '')
+    + H_TOPICS.map(([k, l, f]) => { const n = base.filter(f).length; return n ? `<button type="button" data-topic="${k}" aria-pressed="${H.topic === k || (k === 'away' && H.area === 'away')}">${l}${k === 'hot' ? '' : `<em>${n}</em>`}</button>` : ''; }).join('');
+  document.querySelectorAll('#hgrid [data-tile]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tile === 'near' ? H.sort === 'near' : b.dataset.tile !== 'all' && b.dataset.tile === H.cat)));
 }
 function barHTML() {
   const a = H_AREAS.find(x => x[0] === H.area), c = TILE[H.cat], so = H_SORTS.find(x => x[0] === H.sort), f = filtersOn() || PREF;
   const tp = H_TOPICS.find(x => x[0] === H.topic);
-  return `<div class="hbr"><button type="button" data-hdd="area"${H.area !== 'all' ? ' class="on"' : ''} aria-expanded="${dropOpen === 'area'}">${esc(a[1])}${ic('chevron-down', 13, 2.6)}</button>
-<button type="button" data-hdd="cat"${c && c[2] ? ' class="on"' : ''} aria-expanded="${dropOpen === 'cat'}">${c && c[2] ? esc(c[1]) : '全部類別'}${ic('chevron-down', 13, 2.6)}</button>
-<button type="button" data-hdd="sort"${H.sort !== 'rec' ? ' class="on"' : ''} aria-expanded="${dropOpen === 'sort'}">${esc(so[1])}${ic('chevron-down', 13, 2.6)}</button>
-<button type="button" data-act="filters"${f ? ' class="on"' : ''}>篩選${ic('sliders-horizontal', 14, 2.4)}</button></div>
+  const chev = ic('chevron-down', 12, 2.8);
+  return `<div class="hbr"><button class="hst" type="button" data-hdd="sort" aria-label="排序：${esc(so[1])}" aria-expanded="${dropOpen === 'sort'}">${esc(so[1])}${chev}</button><em>${homeList().length} 項</em>
+<button type="button" data-hdd="area"${H.area !== 'all' ? ' class="on"' : ''} aria-expanded="${dropOpen === 'area'}">${H.area === 'all' ? '片區' : esc(a[1])}${chev}</button>
+<button type="button" data-hdd="cat"${c && c[2] ? ' class="on"' : ''} aria-expanded="${dropOpen === 'cat'}">${c && c[2] ? esc(c[1]) : '類別'}${chev}</button>
+<button type="button" data-act="filters"${f ? ' class="on"' : ''}>篩選</button></div>
 ${tp || H.card || H.q.trim() ? `<div class="hnow">${H.card ? `<button type="button" data-hclear="card">${esc(cardOf(H.card).n)}${ic('x', 12, 2.8)}</button>` : ''}${tp ? `<button type="button" data-hclear="topic">${esc(tp[1])}${ic('x', 12, 2.8)}</button>` : ''}${H.q.trim() ? `<button type="button" data-hclear="q">「${esc(H.q.trim())}」${ic('x', 12, 2.8)}</button>` : ''}</div>` : ''}
 ${dropOpen ? dropHTML(dropOpen) : ''}`;
 }
@@ -1514,15 +1520,18 @@ function renderFeed() {
   if (!ALL.length) return;
   const so = H_SORTS.find(x => x[0] === H.sort);
   const L = homeList().sort(so[2]); FEED = arrange(L);
+  $('#home').classList.toggle('sq', !!H.q.trim()); // while searching, the results come right under the search box
   $('#hbar').innerHTML = barHTML();
-  const n = Math.min(FEEDN, FEED.length);
-  $('#hfeed').innerHTML = (FEED.length ? `<p class="hcount">${L.length} 項優惠${H.sort === 'near' && !S.me ? ' · 未取得位置，按推薦排列' : ''}</p><div class="hcards">${FEED.slice(0, n).map(cardHTML).join('')}</div>${n < FEED.length ? `<button class="more" type="button" data-hmore>顯示其餘 ${FEED.length - n} 項</button>` : ''}`
+  const n = Math.min(FEEDN, FEED.length), say = H.sort === 'near' && !S.me ? '未取得位置，按推薦排列' : '';
+  $('#hfeed').innerHTML = (FEED.length ? `${say ? `<p class="hsay">${say}</p>` : ''}<div class="hcards">${FEED.slice(0, n).map(cardHTML).join('')}</div>${n < FEED.length ? `<button class="more" type="button" data-hmore>顯示其餘 ${FEED.length - n} 項</button>` : ''}`
     : emptyHTML('search-x', '沒有符合的優惠', '試試其他字眼，或放寬片區、類別和篩選。', '<button class="pri" type="button" data-hclear="all">全部清除</button>')) + footHTML();
 }
-function renderHome() { if (!$('#hq')) homeShell(); renderCardRow(); renderTopics(); renderFeed(); }
-function toFeed() { // bring the list to the top of the screen, under the sticky bar
-  const home = $('#home'), bar = $('#hbar');
-  const y = bar.offsetTop - 4; if (home.scrollTop < y) home.scrollTo({ top: y, behavior: REDUCED ? 'auto' : 'smooth' });
+function renderTop() { renderHero(); renderQuick(); }
+function renderHome() { if (!$('#hq')) homeShell(); renderTop(); renderFeed(); }
+const feedTop = () => { const h = $('#home'); return Math.round($('#hfeed').getBoundingClientRect().top - h.getBoundingClientRect().top + h.scrollTop - $('#hbar').offsetHeight); };
+function toFeed() { // the first result, right under the sticky heading
+  const home = $('#home'), y = feedTop(), far = Math.abs(home.scrollTop - y);
+  if (far > 2) home.scrollTo({ top: y, behavior: REDUCED || far > innerHeight ? 'auto' : 'smooth' });
 }
 function wantNear(then) {
   if (S.me) { then(); return; }
@@ -1544,13 +1553,12 @@ function pageHTML(x) {
   const shops = x.members ? shopsText(x.members, shared).split('、') : o.addr.length > 1 ? o.addr.map(stripAddr) : [];
   const near = arrange(ALL.filter(m => m !== o && !(x.members || []).includes(m) && !m.x.length && (o.pl.length ? m.pl.some(i => o.pl.includes(i)) : false)).sort(byValue));
   const around = near.length >= 2 ? near : arrange(ALL.filter(m => m !== o && !(x.members || []).includes(m) && m.d.some(d => o.d.includes(d))).sort(byValue));
-  const t = o.t && !WEAK.test(o.t) ? o.t : '';
   const canMap = o.pl.length || o.d.length || o.x.length;
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b>
 <button type="button" data-pg="fav" aria-pressed="${isFav(hcKey(x))}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><div><h1>${hotB(o)}${esc(name)}</h1><p class="pgsub">${esc([areaText(o), TILES.find(t => t[0] === tile)?.[1] || o.cat].filter(Boolean).join(' · '))}</p></div></div>
 <div class="acts">${navLink(o, 'act')}${canMap ? `<button class="act" type="button" data-pg="map">${ic('map-pin', 17, 2.4)}地圖上看</button>` : ''}</div>
-<section class="pgo"><div class="pgoh">${t ? `<em class="vt">${esc(t)}</em>` : ''}<p>${esc(o.b || o.n)}</p></div>
+<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p></div>
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
 <a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></section>
 ${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.map(s => `<li>${esc(s)}</li>`).join('')}</ul></section>` : ''}
@@ -1563,7 +1571,7 @@ function openPage(key, push = true) {
   const pg = $('#page'), was = !pg.hidden;
   const keep = pageKey === key ? pg.querySelector('.pgs')?.scrollTop || 0 : 0;
   pageKey = key; pg.innerHTML = html; pg.setAttribute('aria-label', key === 'cards' || key.startsWith('c:') ? '按卡看優惠' : '商戶'); pg.hidden = false; pg.querySelector('.pgs').scrollTop = keep;
-  document.body.dataset.page = '1';
+  document.body.dataset.page = '1'; tintBar();
   if (push) try { history.pushState({ ...(history.state || {}), pg: key }, ''); } catch (e) {}
   if (!was) pg.querySelector('[data-pg=back]').focus({ preventScroll: true });
 }
@@ -1571,7 +1579,7 @@ let afterPop = null; // what to do once the page's own history step is gone (goi
 function closePage(fromPop, then) {
   const pg = $('#page');
   if (!pg || pg.hidden) { if (then) then(); return; }
-  pg.hidden = true; pg.innerHTML = ''; pageKey = ''; delete document.body.dataset.page;
+  pg.hidden = true; pg.innerHTML = ''; pageKey = ''; delete document.body.dataset.page; tintBar();
   if (!fromPop && history.state && history.state.pg) { afterPop = then || null; history.back(); } else if (then) then();
 }
 addEventListener('popstate', () => {
@@ -1588,7 +1596,7 @@ const MYCARD_KEY = 'mm-card';
 let MYCARD = ''; try { MYCARD = localStorage.getItem(MYCARD_KEY) || ''; } catch (e) { /* private mode */ }
 function setMyCard(id) {
   MYCARD = id; try { id ? localStorage.setItem(MYCARD_KEY, id) : localStorage.removeItem(MYCARD_KEY); } catch (e) {}
-  renderCardRow(); toast('credit-card', id ? '已設為我的卡，首頁可直接打開' : '已取消');
+  renderTop(); toast('credit-card', id ? '已設為我的卡，首頁可直接打開' : '已取消');
 }
 const forNew = o => /^新申請/.test(o.pay); // welcome gifts: for people without the card, so never counted as usable
 function fits(c, o) {
@@ -1601,11 +1609,6 @@ function fits(c, o) {
   return true;
 }
 const usableBy = c => ALL.filter(o => fits(c, o));
-function renderCardRow() {
-  const el = $('#hcard'); if (!el || !CARDS.cards.length) return;
-  const c = MYCARD && cardOf(MYCARD);
-  el.innerHTML = `<button type="button" data-open="${c ? 'c:' + c.id : 'cards'}">${ic('credit-card', 19, 2.1)}<b>${c ? esc(c.n) : '按卡看優惠'}</b><span>${c ? usableBy(c).length + ' 項可用' : '選你的銀聯卡'}</span>${ic('chevron-right', 16, 2.6)}</button>`;
-}
 const pgBar = t => `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(t)}</b><i class="pgsp"></i></div>`;
 function cardsHTML() {
   const row = c => `<button class="crow" type="button" data-open="c:${c.id}"><span><b>${esc(c.n)}</b>${c.lv ? `<small>${esc(c.lv)}</small>` : c.id === 'any' ? '<small>你的卡不在上面，看任何銀聯卡都能用的優惠</small>' : ''}</span><em>${c.id === MYCARD ? '我的卡 · ' : ''}${usableBy(c).length} 項</em>${ic('chevron-right', 16, 2.6)}</button>`;
@@ -1655,7 +1658,7 @@ function renderMore() {
 
 /* ---------- tabs ---------- */
 const TABS = [['home', '首頁', 'house'], ['map', '地圖', 'map'], ['fav', '收藏', 'bookmark'], ['more', '更多', 'ellipsis']];
-function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderCardRow(); renderTopics(); renderFeed(); } else if (TAB === 'fav') renderFavs(); else if (TAB === 'more') renderMore(); if (pageKey) openPage(pageKey, false); }
+function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderTop(); renderFeed(); } else if (TAB === 'fav') renderFavs(); else if (TAB === 'more') renderMore(); if (pageKey) openPage(pageKey, false); }
 function setTab(t) {
   if (t !== 'map') { closeFilters(); }
   TAB = t; document.body.dataset.tab = t;
@@ -1663,6 +1666,7 @@ function setTab(t) {
   $('#tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   if (t === 'map') { $('#top').append(fp); if (map) map.resize(); setDetent(detent === 'full' ? 'full' : 'half', false); render(); }
   else { if (t === 'home') $('#home').append(fp); refreshTabs(); }
+  tintBar();
 }
 function initTabs() {
   for (const id of ['home', 'favs', 'more']) { const el = document.createElement('div'); el.id = id; el.className = 'tabpage'; el.hidden = true; document.body.append(el); }
@@ -1674,6 +1678,7 @@ function initTabs() {
   // a shared offer or an area in the address opens the map, as before; otherwise the directory comes first
   setTab(Q.get('o') || S.sel ? 'map' : 'home');
 }
+const topicSort = () => { if ((H.topic === 'soon' && H.sort === 'soon') || (H.topic === 'hot' && H.sort === 'best')) H.sort = 'rec'; }; // an order that came with a 專題 leaves with it
 document.addEventListener('click', e => {
   const t = e.target.closest('button[data-tab]'); if (t) { closePage(false, () => { if (t.dataset.tab === TAB && TAB === 'home') $('#home').scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); else setTab(t.dataset.tab); }); return; }
   const b = e.target.closest('[data-tile],[data-topic],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-mycard],[data-cardall]');
@@ -1682,7 +1687,7 @@ document.addEventListener('click', e => {
   if (d.open) { openPage(d.open); return; }
   if (d.mycard) { setMyCard(MYCARD === d.mycard ? '' : d.mycard); openPage(pageKey, false); return; }
   if (d.cardall) {
-    closePage(false, () => { Object.assign(H, { q: '', area: 'all', cat: 'all', sort: 'rec', topic: '', card: d.cardall }); $('#hq').value = ''; FEEDN = 20; if (TAB !== 'home') setTab('home'); else { renderTopics(); renderFeed(); } toFeed(); });
+    closePage(false, () => { Object.assign(H, { q: '', area: 'all', cat: 'all', sort: 'rec', topic: '', card: d.cardall }); $('#hq').value = ''; FEEDN = 20; if (TAB !== 'home') setTab('home'); else { renderTop(); renderFeed(); } toFeed(); });
     return;
   }
   if (d.unfav) { delete FAV[d.unfav]; try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (er) {} renderFavs(); return; }
@@ -1703,24 +1708,25 @@ document.addEventListener('click', e => {
   }
   dropOpen = d.hdd ? '' : dropOpen;
   if (d.tile) {
-    if (d.tile === 'near') { wantNear(() => { H.sort = 'near'; FEEDN = 20; renderFeed(); toFeed(); }); return; }
-    H.cat = d.tile === 'all' ? 'all' : d.tile; if (d.tile === 'all') { H.topic = ''; H.area = 'all'; }
+    if (d.tile === 'near') { wantNear(() => { H.sort = 'near'; FEEDN = 20; renderTop(); renderFeed(); toFeed(); }); return; }
+    H.cat = d.tile === 'all' ? 'all' : d.tile; if (d.tile === 'all') { H.topic = ''; H.area = 'all'; H.sort = 'rec'; }
   } else if (d.topic) {
+    topicSort();
     if (d.topic === 'away') { H.area = H.area === 'away' ? 'all' : 'away'; H.topic = ''; }
     else { H.topic = H.topic === d.topic ? '' : d.topic; if (H.topic) { H.area = 'all'; H.cat = 'all'; } if (H.topic === 'hot') H.sort = 'best'; if (H.topic === 'soon') H.sort = 'soon'; }
   } else if (d.hdd) {
     dropOpen = b.getAttribute('aria-expanded') === 'true' ? '' : d.hdd; $('#hbar').innerHTML = barHTML(); return;
   } else if (d.hset) {
     const [k, v] = d.hset.split(':'); dropOpen = '';
-    if (k === 'sort' && v === 'near') { wantNear(() => { H.sort = 'near'; renderFeed(); }); $('#hbar').innerHTML = barHTML(); return; }
+    if (k === 'sort' && v === 'near') { wantNear(() => { H.sort = 'near'; renderTop(); renderFeed(); }); $('#hbar').innerHTML = barHTML(); return; }
     H[k] = v;
   } else if (d.hclear) {
-    if (d.hclear === 'topic') { if ((H.topic === 'soon' && H.sort === 'soon') || (H.topic === 'hot' && H.sort === 'best')) H.sort = 'rec'; H.topic = ''; }
+    if (d.hclear === 'topic') { topicSort(); H.topic = ''; }
     else if (d.hclear === 'card') H.card = '';
     else if (d.hclear === 'q') { H.q = ''; $('#hq').value = ''; }
     else { Object.assign(H, { q: '', area: 'all', cat: 'all', sort: 'rec', topic: '', card: '' }); $('#hq').value = ''; S.src = 'all'; S.orgs.clear(); S.pay = 'all'; }
   } else if (d.hmore !== undefined) { FEEDN += 20; renderFeed(); return; }
-  FEEDN = 20; renderTopics(); renderFeed(); if (d.tile || d.topic) toFeed();
+  FEEDN = 20; renderTop(); renderFeed(); if (d.tile || d.topic || $('#home').scrollTop > feedTop()) toFeed();
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#page').hidden && tour.hidden && dlg.hidden) closePage(); });
 
