@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:icbc_winter2026-2026-12-31@macau-offers-map
+DTSTAMP:20261228T000000Z
+DTSTART:20261228T100000
+DTEND:20261228T101500
+SUMMARY:工銀信用卡冬日繽紛消費賞優惠12月31日結束
+DESCRIPTION:月內累積簽滿MOP6\,800並登記，送MOP200銀河度假
+ 餐飲券
+URL:https://silangcloud-source.github.io/macau-offers-map/s/icbc_winter20
+ 26.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:工銀信用卡冬日繽紛消費賞優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_galaxy_w-2027-01-05@macau-offers-map
+DTSTAMP:20270102T000000Z
+DTSTART:20270102T100000
+DTEND:20270102T101500
+SUMMARY:銀河時尚閃耀購物賞優惠1月5日結束
+DESCRIPTION:銀河賞會員同日在指定店用銀聯簽滿MOP50\,000，
+ 額外送MOP300銀聯購物券；滿MOP150\,000送MOP1\,000，滿MOP250\
+ ,000最高送MOP1\,200
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_galaxy_w.
+ html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:銀河時尚閃耀購物賞優惠1月5日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -286,6 +286,58 @@ for r in rows:
     if r['v'] and not r['x']: VG[(r['v'], r['b'], r['pay'], r['e'])].append(r)
 for i, g in enumerate(x for x in VG.values() if len(x) >= 3):
     for r in g: r['vg'] = i
+
+# ---------- share pages and calendar files ----------
+# A chat app reads a link's preview from the page itself and runs no script, so each offer has a tiny page of its own:
+# s/<id>.html shows the shop and the saving in the preview, then opens the offer in the site. s/<id>.ics is a phone reminder
+# three days before the end. Offers merged into one card share s/g-<code>. All rebuilt each time; 404.html catches ended ones.
+import html, zlib, datetime
+BASE, OUT_S = 'https://silangcloud-source.github.io/macau-offers-map/', f'{SITE}/s'
+def md(iso): return f'{int(iso[5:7])}月{int(iso[8:10])}日'
+def short(n): return re.sub(r'(?<=..)(火鍋|餐廳|超自然空間)$', '', n)
+def page(slug, title, desc, query):
+    e = html.escape
+    return f'''<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>{e(title)}</title><meta name="description" content="{e(desc)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="澳門著數地圖（非官方）"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}">
+<meta property="og:image" content="{BASE}img/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<script>location.replace('../?{query}')</script></head>
+<body style="font:17px/1.6 system-ui;padding:24px"><p>{e(title)}</p><p><a href="../?{query}">打開優惠</a></p></body></html>
+'''
+def fold(line):  # calendar lines are at most 75 bytes
+    out, cur = [], ''
+    for c in line:
+        if len((cur + c).encode()) > 73: out.append(cur); cur = ' '
+        cur += c
+    return '\r\n'.join(out + [cur])
+def ics(slug, name, r):
+    d = datetime.date.fromisoformat(r['e']) - datetime.timedelta(3)
+    q = lambda t: re.sub(r'([,;\\])', r'\\\1', t)
+    return '\r\n'.join(map(fold, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//macau-offers-map//ZH', 'BEGIN:VEVENT', f'UID:{slug}-{r["e"]}@macau-offers-map',
+        f'DTSTAMP:{d:%Y%m%d}T000000Z', f'DTSTART:{d:%Y%m%d}T100000', f'DTEND:{d:%Y%m%d}T101500', f'SUMMARY:{q(name)}優惠{md(r["e"])}結束', f'DESCRIPTION:{q(r["b"])}',
+        f'URL:{BASE}s/{slug}.html', 'BEGIN:VALARM', 'ACTION:DISPLAY', f'DESCRIPTION:{q(name)}優惠{md(r["e"])}結束', 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'])) + '\r\n'
+os.makedirs(OUT_S, exist_ok=True)
+made = {}
+def share(slug, name, r, query):
+    deal = '' if r['t'] in ('', '優惠') else f'｜{r["t"]}'
+    made[f'{slug}.html'] = page(slug, f'{name}{deal}', f'{r["b"]}。至{md(r["e"])}，{r["pt"] or r["pay"]}可用。非官方整理，以官方條款為準。', query)
+    if r['e'] < '9999': made[f'{slug}.ics'] = ics(slug, name, r)
+MG = collections.defaultdict(list)
+for r in rows:
+    assert re.fullmatch(r'[A-Za-z0-9_-]+', r['id']), f'來源ID {r["id"]}: letters, digits, _ and - only'
+    share(r['id'], r['n'], r, f'o={r["id"]}')
+    if r.get('mg'): MG[(r['mg'], r['t'])].append(r)
+for (mg, t), g in MG.items():
+    if len(g) < 2: continue
+    code = f'g-{zlib.crc32(f"{mg}|{t}".encode()):08x}'; names = list(dict.fromkeys(short(r['n']) for r in g))
+    for r in g: r['gs'] = code
+    share(code, '、'.join(names) if len(names) <= 4 else mg, min(g, key=lambda r: r['e']), f'o={g[0]["id"]}&g=1')
+for f in os.listdir(OUT_S):
+    if f not in made and re.fullmatch(r'[A-Za-z0-9_-]+\.(html|ics)', f): os.remove(f'{OUT_S}/{f}')
+for f, t in made.items(): open(f'{OUT_S}/{f}', 'w', encoding='utf-8', newline='').write(t)
+print('share pages', sum(f.endswith('.html') for f in made), 'calendar files', sum(f.endswith('.ics') for f in made))
+
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------

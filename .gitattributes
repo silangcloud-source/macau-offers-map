@@ -1,0 +1,2 @@
+# calendar files must keep their CRLF line ends
+s/*.ics -text

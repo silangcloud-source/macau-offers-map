@@ -1,0 +1,21 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:tfb_1873-2026-12-31@macau-offers-map
+DTSTAMP:20261228T000000Z
+DTSTART:20261228T100000
+DTEND:20261228T101500
+SUMMARY:大豐銀聯雙幣信用卡跨境簽賬回贈優惠12月31日結
+ 束
+DESCRIPTION:在澳門以外簽賬，每階段累積滿MOP/RMB 5\,000可
+ 獲回贈，合共最高MOP1\,950
+URL:https://silangcloud-source.github.io/macau-offers-map/s/tfb_1873.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:大豐銀聯雙幣信用卡跨境簽賬回贈優惠12月31日
+ 結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:tfb_1837-2026-12-31@macau-offers-map
+DTSTAMP:20261228T000000Z
+DTSTART:20261228T100000
+DTEND:20261228T101500
+SUMMARY:廣東買家電數碼補貼優惠12月31日結束
+DESCRIPTION:澳門居民先在雲閃付登記，到廣東指定商戶買
+ 家電數碼有補貼，每類限一次，16類合共最高CNY20\,000
+URL:https://silangcloud-source.github.io/macau-offers-map/s/tfb_1837.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:廣東買家電數碼補貼優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

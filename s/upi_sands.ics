@@ -1,0 +1,22 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_sands-2027-01-03@macau-offers-map
+DTSTAMP:20261231T000000Z
+DTSTART:20261231T100000
+DTEND:20261231T101500
+SUMMARY:澳門金沙購物城邦冬日簽賬獎賞優惠1月3日結束
+DESCRIPTION:金沙旅享會員同日在指定商場用銀聯簽賬滿MOP2
+ 0\,000，送MOP300推廣錢及MOP500金飾優惠券；滿MOP250\,000最
+ 高送MOP4\,400及MOP5\,000
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_sands.htm
+ l
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:澳門金沙購物城邦冬日簽賬獎賞優惠1月3日結
+ 束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:tfb_fungpay-2026-12-30@macau-offers-map
+DTSTAMP:20261227T000000Z
+DTSTART:20261227T100000
+DTEND:20261227T101500
+SUMMARY:停車、搭巴士優惠12月30日結束
+DESCRIPTION:豐付寶停車費半價（每次最多減MOP3），週一至
+ 四乘車碼搭巴士每程減MOP1
+URL:https://silangcloud-source.github.io/macau-offers-map/s/tfb_fungpay.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:停車、搭巴士優惠12月30日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR
