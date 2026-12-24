@@ -28,6 +28,9 @@ def bnds(g):
 # ---------- check the offers before writing anything ----------
 KINDS = {'銀聯活動', '銀行優惠·可用銀聯付款'}
 AWAY = ['內地', '香港', '海外']  # offers used outside Macau: listed in their own section, never on the map
+# 場景: which part of a resident's week an offer belongs to; empty = not on the home page (still found by search). 合併: offers with the same words here
+# and the same saving become one card. The rules for choosing are in README.md, 「精選」.
+SCENES = {'每天': 'day', '食飯': 'eat', '日用': 'buy', '北上外遊': 'go', '週末': 'fun', '聚餐': 'meal'}
 ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'} | set(AWAY)
 def is_date(v):
     try: return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v)) and bool(datetime.date.fromisoformat(v))
@@ -47,6 +50,7 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
     if is_date(d.get('開始', '')) and is_date(d.get('結束', '')) and d['開始'] > d['結束']: bad.append(f'{at}: starts after it ends')
     for z in filter(None, d.get('片區', '').split('、')):
         if z not in ZONES: bad.append(f'{at}: unknown 片區 "{z}" (use 、 between several)')
+    if d.get('場景') and d['場景'] not in SCENES: bad.append(f'{at}: 「場景」 must be empty or one of {list(SCENES)}')
     zs = set(filter(None, d.get('片區', '').split('、')))
     if zs & set(AWAY) and zs - set(AWAY): bad.append(f'{at}: 「片區」 mixes Macau and {"/".join(AWAY)}; an offer is either in Macau or outside it')
     for u in [d.get('官方鏈接', '')] + re.split(r'[\s；;、,]+', d.get('其他官方鏈接', '')):
@@ -104,7 +108,7 @@ def away_group(s):  # (group in the 澳門以外 section, icon)
 def kind_of(s):  # (category chip, icon)
     if re.search(r'藥房|藥行|藥業|醫院|醫療|體檢|牙科|診所', s): return '娛樂' if re.search(r'美容|美肌|抗衰', s) and not re.search(r'藥', s) else '購物', 'sparkles' if re.search(r'醫|體檢', s) else 'shopping-bag'
     if re.search(r'百貨|八佰伴|超市|超級市場|商場券|券包', s): return '購物', 'shopping-bag'
-    if re.search(r'乘車|公巴|巴士|的士|機票|航空|船票', s): return '出行', 'bus-front'
+    if re.search(r'乘車|搭車|停車|公巴|巴士|的士|機票|航空|船票', s): return '出行', 'bus-front'
     if re.search(r'住宿|酒店套票|客房', s): return '出行', 'bed-double'
     if re.search(r'門票|樂園|劇|表演|演出|戲院|電影|影滙之星|蒲點|躍薈', s): return '娛樂', 'ticket'
     if re.search(r'水療|SPA|Spa|美容|護理|按摩|Beauty|健身|抗衰|美甲|髮|攝影館|藝術|工作室', s): return '娛樂', 'sparkles'
@@ -153,7 +157,9 @@ def tag_of(s, name=''):
     m = re.search(r'滿\s*(\d+)\D{0,5}?減\s*(\d+)', t)
     if m:
         a, b = int(m.group(1)), int(m.group(2)); return f'滿{a}減{b}', round(100 * b / a)
-    if '隨機' in t and '減' in t: return '隨機立減', None
+    if '隨機' in t and '減' in t:
+        m = re.search(r'最高\s*(\d+)', t); return (f'最高減{m.group(1)}' if m else '隨機立減'), None
+    if '半價' in t: return '半價', None
     m = re.search(r'減\s*(\d+)', t) or re.search(r'(\d+)\s*立減', t)
     if m: return f'減{m.group(1)}', None
     m = re.search(r'(\d+(?:\.\d+)?)\s*%\D{0,4}回贈', t)  # 1.5%即時回贈: a share of the bill, not an amount
@@ -173,6 +179,16 @@ def tag_of(s, name=''):
     if re.search(r'送|贈|獲享', t): return '送禮', None
     if re.search(r'特價|優惠價|套餐', t): return '優惠價', None
     return '優惠', None
+WD = {c: i for i, c in enumerate('日一二三四五六')}
+def days_of(s):
+    """The weekdays an offer runs on (0 = Sunday), or None for every day: 逢週五至日, 逢週三、四休息, 週末除外."""
+    m = re.search(r'逢(?:週|星期)([日一二三四五六])至(?:週|星期)?([日一二三四五六])', s)
+    if m:
+        a, b = WD[m.group(1)], WD[m.group(2)]; return sorted((a + i) % 7 for i in range((b - a) % 7 + 1))
+    m = re.search(r'逢(?:週|星期)([日一二三四五六、]+)休息', s)
+    if m: return sorted(set(range(7)) - {WD[c] for c in m.group(1) if c in WD})
+    if re.search(r'週末[^；]*除外', s): return [1, 2, 3, 4, 5]
+    return None
 def pay_of(p):
     """Who can pay this way: boc (needs Bank of China Macau), bank (another named bank's card) or any (any UnionPay card); and a short label."""
     if '中銀' in p:
@@ -256,6 +272,8 @@ for d in D:
             'd': [x for x in dist if x in G], 'all': '全澳' in dist, 'web': '綫上' in dist, 'tbc': '待核' in dist,
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
+            **({'sc': SCENES[d['場景']]} if d.get('場景') else {}), **({'mg': d['合併']} if d.get('場景') and d.get('合併') else {}),
+            **({'wd': days_of(summ)} if days_of(summ) else {}),
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name),
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
@@ -274,7 +292,7 @@ json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in S
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
         'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share',
-        'house', 'map', 'bookmark', 'ellipsis', 'check', 'chevron-down']
+        'house', 'map', 'bookmark', 'ellipsis', 'check', 'chevron-down']  # every name needs a file in tools/lucide
 def inner(n):
     s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
     return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()

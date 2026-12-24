@@ -6,7 +6,7 @@ import csv, io, os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD = sys.argv[1] if len(sys.argv) > 1 else 'main'
 NEW = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, 'source', 'offers.csv')
-FIELDS = ['類別', '發起方', '開始', '結束', '一句話簡介', '適用方式', '地點／地址', '片區', '其他官方鏈接']
+FIELDS = ['類別', '發起方', '開始', '結束', '一句話簡介', '適用方式', '地點／地址', '片區', '其他官方鏈接', '場景', '合併']
 CAP = 80  # longest list per section; the rest is counted
 
 
@@ -32,7 +32,7 @@ def when(d):
 
 
 def line(d):
-    return f"- {d['活動名']}（{d['發起方']}）· {d['片區']} · {when(d)} · [官方條款]({d['官方鏈接']})"
+    return f"- {d['活動名']}（{d['發起方']}）· {d['片區']} · {when(d)}{' · 精選：' + d['場景'] if d.get('場景') else ''} · [官方條款]({d['官方鏈接']})"
 
 
 def section(title, items):
@@ -50,7 +50,7 @@ removed = [line(old[k]) for k in old if k not in new]
 changed = []
 for k in new:
     if k in old:
-        diffs = [f"{f} {old[k][f] or '（空）'} → {new[k][f] or '（空）'}" for f in FIELDS if old[k][f] != new[k][f]]
+        diffs = [f"{f} {old[k].get(f) or '（空）'} → {new[k].get(f) or '（空）'}" for f in FIELDS if old[k].get(f, '') != new[k].get(f, '')]
         if diffs:
             changed.append(f"- {new[k]['活動名']}（{new[k]['發起方']}）：" + '；'.join(diffs))
 
