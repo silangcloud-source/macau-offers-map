@@ -510,8 +510,8 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 .hbank{position:relative;flex:none;display:flex;align-items:center;gap:5px;height:44px;margin-left:auto;padding:0 12px;font-size:14px;font-weight:600;color:#1D1D1F;white-space:nowrap}
 .hbank::before{content:"";position:absolute;inset:6px 0;z-index:-1;border-radius:16px;background:rgba(255,255,255,.94)}
 .hbank:active{opacity:.7}
-.hs-t,#hstrip>div{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
-.hs-t::-webkit-scrollbar,#hstrip>div::-webkit-scrollbar{display:none}
+.hs-t{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.hs-t::-webkit-scrollbar{display:none}
 .hs-t{height:100%;scroll-snap-type:x mandatory}
 .hero-s{position:relative;flex:0 0 100%;height:100%;overflow:hidden;scroll-snap-align:start;scroll-snap-stop:always;text-align:left;color:#fff}
 .hero-s img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .4s}
@@ -560,13 +560,6 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 #hgrid .c3d{width:42px;height:42px}
 #hgrid button:active>span{transform:scale(.88)}
 /* once the pictures have scrolled away their words stay at the top; the strip takes no room of its own */
-#hstrip{position:sticky;top:0;z-index:3;height:0;visibility:hidden}
-#hstrip>div{position:relative;height:calc(46px + var(--st));padding:var(--st) 10px 0;background:#fff;box-shadow:0 .5px 0 #E2E0DA;opacity:0;transform:translateY(-8px);transition:opacity .18s,transform .25s var(--spring)}
-#hstrip.on{visibility:visible}
-#hstrip.on>div{opacity:1;transform:none}
-#hstrip button{position:relative;flex:none;height:46px;padding:0 11px;font-size:15px;color:#5C5C60;white-space:nowrap}
-#hstrip [aria-current=true]{color:#C8461F;font-weight:700}
-#hstrip [aria-current=true]::after{content:"";position:absolute;left:11px;right:11px;bottom:0;height:2.5px;border-radius:2px;background:#C8461F}
 .hsec{border-top:8px solid #F4F4F2;padding-bottom:12px}
 #sc-today{border-top-width:0}
 .hsec h2,#hfeed h2{display:flex;align-items:baseline;gap:8px;margin:0;padding:16px 16px 2px;font-size:21px;font-weight:700;letter-spacing:-.005em;line-height:1.3}
@@ -728,13 +721,7 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 .bsay{margin:0 0 12px;font-size:19px;font-weight:700;line-height:1.35;color:#C8461F}
 .acts.one{margin-top:10px !important;padding:14px 16px !important}
 
-/* 最新活動: a tab no wider than the page's margin, and the window it opens */
-#edge{position:fixed;right:0;bottom:calc(var(--tabh) + var(--sb) + 84px);z-index:10;width:34px;height:96px;padding:0;touch-action:none;transition:transform .3s var(--spring)}
-#edge[hidden]{display:none}
-#edge span{position:absolute;right:0;top:50%;display:flex;flex-direction:column;align-items:center;gap:3px;width:16px;padding:8px 0 7px;transform:translateY(-50%);border-radius:8px 0 0 8px;background:#fff;box-shadow:0 1px 8px rgba(0,0,0,.2);font-size:12px;font-weight:700;line-height:1.2;color:#3A3A3C;writing-mode:horizontal-tb;word-break:break-all;text-align:center}
-#edge i{font-style:normal;font-size:11.5px}
-#edge#edge.tuck{transform:translateX(20px)}
-body[data-page] #edge{visibility:hidden}
+/* 最新活動: the window at the side */
 #side{position:fixed;inset:0;z-index:11}
 #side[hidden]{display:none}
 .sdm{position:absolute;inset:0;background:rgba(0,0,0,.42);touch-action:none}
@@ -748,8 +735,6 @@ body[data-page] #edge{visibility:hidden}
 .sdl .mc{padding-left:18px;padding-right:18px}
 .sdl .mc+.mc::before{left:18px}
 @media (prefers-reduced-motion:no-preference){
-#edge.intro span{animation:edgein .6s var(--spring) .9s both}
-@keyframes edgein{from{transform:translate(18px,-50%)}}
 .sdm{animation:sdf .25s both}
 #side aside{animation:sdin .38s var(--spring) both}
 .sdl .mc{animation:sdi .45s var(--spring) .1s both}.sdl .mc:nth-child(2){animation-delay:.15s}.sdl .mc:nth-child(3){animation-delay:.2s}.sdl .mc:nth-child(n+4){animation-delay:.25s}
@@ -792,13 +777,6 @@ body[data-page] #edge{visibility:hidden}
 
 /* 首頁's row of cards */
 .hsec h2 .nearb{padding:0 8px 0 12px;font-size:14px;gap:1px}
-.cdrow{display:flex;gap:12px;padding:10px 16px 6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
-.cdrow::-webkit-scrollbar{display:none}
-.cdrow button{flex:0 0 132px;display:flex;flex-direction:column;align-items:flex-start;scroll-snap-align:start;text-align:left}
-.cdrow button:active{opacity:.6}
-.cdrow .ca{--w:132px;margin-bottom:9px}
-.cdrow button>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14.5px;font-weight:700;line-height:1.35;color:var(--ink)}
-.cdrow button>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;font-size:13px;line-height:1.4;color:#5C5C60}
 
 /* 優惠: the whole directory on one screen */
 #alls,#cardp{background:#fff}
@@ -811,10 +789,7 @@ body[data-page] #edge{visibility:hidden}
 .dgrid .c3d{width:44px;height:44px;margin-bottom:4px}
 .dgrid b{font-size:13.5px;font-weight:600;line-height:1.35;color:var(--ink);white-space:nowrap}
 .dgrid em{font-style:normal;font-size:12.5px;line-height:1.35;color:var(--sub)}
-.dtwo{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:2px 16px 4px}
-.dtwo button{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;height:44px;padding:0 11px;border-radius:12px;background:#F7F6F3;font-size:14.5px;font-weight:600;color:var(--ink);white-space:nowrap}
-.dtwo em{font-style:normal;font-size:13px;font-weight:500;color:var(--sub)}
-.dgrid button:active,.dtwo button:active{background:#ECEAE5}
+.dgrid button:active{background:#ECEAE5}
 #alls{padding-bottom:16px}
 
 /* a list of offers, and the chips that divide it */
@@ -838,8 +813,6 @@ body[data-page] #edge{visibility:hidden}
 .ckseg{display:flex;margin-top:12px;padding:2px;border-radius:12px;background:#F2F1EE}
 .ckseg button{flex:1;height:40px;border-radius:10px;font-size:15px;font-weight:600;color:#5C5C60}
 .ckseg [aria-pressed=true]{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.14);color:var(--ink)}
-#cardp .lsub{margin-top:calc(-1*var(--st));padding-top:var(--st);max-width:none}
-#cardp .lsub>div{max-width:640px;margin:0 auto}
 .cbank{border-top:8px solid #F4F4F2}
 .cbank:first-of-type{border-top:0}
 .cbank h2{display:flex;align-items:baseline;gap:8px;margin:0;padding:14px 16px 4px;font-size:19px;font-weight:700}
@@ -859,7 +832,7 @@ body[data-page] #edge{visibility:hidden}
 .fnone p{margin:0;font-size:14px;line-height:1.5}
 .tsub small{margin-left:8px;font-size:12.5px;font-weight:500}
 @media (prefers-reduced-motion:reduce){#htip{animation:none}}
-@media (max-width:374px){.dgrid .c3d{width:40px;height:40px}.dgrid b{font-size:13px}.dtwo{gap:6px}.dtwo button{padding:0 9px;font-size:14px}}
+@media (max-width:374px){.dgrid .c3d{width:40px;height:40px}.dgrid b{font-size:13px}}
 
 /* ---------- movement: each one answers a touch or points at something, runs once and stops. Only transform and opacity, so scrolling stays smooth ---------- */
 @media (prefers-reduced-motion:no-preference){
@@ -880,8 +853,7 @@ body[data-page] #edge{visibility:hidden}
 @keyframes hit{0%{transform:scale(.82)}55%{transform:scale(1.1)}100%{transform:none}}
 .pop svg{animation:popb .42s var(--spring)}
 @keyframes popb{0%{transform:scale(.7)}50%{transform:scale(1.28)}100%{transform:none}}
-.mc,.cdrow button,.dgrid button,.dtwo button,.crow{transition:transform .18s var(--spring)}
-.cdrow button:active,.dgrid button:active,.dtwo button:active{transform:scale(.97)}
+.mc,.cdrow button,.dgrid button,.crow{transition:transform .18s var(--spring)}
 }
 
 /* first paint, before the offers have arrived */
@@ -950,11 +922,6 @@ body:not([data-tab=map]) #tolist,body:not([data-tab=map]) #strip{visibility:hidd
 .fold .crows,.fold .pgl{margin-bottom:8px}
 .crows+.fold,.pgl+.fold{padding-top:8px;background:#fff}
 #cardp .fold{background:#fff}
-.folds{background:#fff}
-.pgs .folds{padding:0!important}
-#alls .folds{margin-top:14px;border-top:8px solid #F4F4F2}
-#alls .dtwo{padding-bottom:16px}
-.dtwo button{justify-content:center}
 .sdl .fold>summary{margin:14px 18px 6px}
 #alls .dgrid{padding-top:8px;row-gap:10px}
 
@@ -986,7 +953,6 @@ body:not([data-tab=map]) #tolist,body:not([data-tab=map]) #strip{visibility:hidd
 body:not([data-tab=map]) .sk{animation:none}
 body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) + 12px);z-index:12}
 #favs .mt{white-space:normal}
-@media (max-width:340px){.dtwo{grid-template-columns:repeat(2,1fr)}}
 
 /* 用哪張: pick a situation, read one line of advice, then the cards that have something for it */
 .kg-s{display:flex;padding:8px 8px 0;border-bottom:.5px solid #E2E0DA}
@@ -1006,7 +972,6 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 .kg-m .soon{font-weight:600;color:#B45309}
 .kg-o{margin-top:10px;border-top:8px solid #F4F4F2}
 .kg-o h2{font-size:18px}
-.cdrow button>b em{margin-left:5px;font-style:normal;color:#C8461F}
 @media (max-width:340px){.kg-s button{font-size:13px}.kg-s .c3d{width:34px;height:34px}.kg{gap:10px}}
 
 /* 我的卡 */
@@ -1031,6 +996,17 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 .kg-n{margin:0;padding:4px 16px 16px;font-size:16px;line-height:1.5;color:#3A3A3C}
 .kg-r{border-top:8px solid #F4F4F2}
 .mt0{margin-top:4px}
+.cdrow{display:flex;gap:12px;padding:10px 16px 6px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
+.cdrow::-webkit-scrollbar{display:none}
+.cdrow button{flex:0 0 132px;display:flex;flex-direction:column;align-items:flex-start;scroll-snap-align:start;text-align:left}
+.cdrow button:active{opacity:.6}
+.cdrow .ca{--w:132px;margin-bottom:9px}
+.cdrow button>b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14.5px;font-weight:700;line-height:1.35;color:var(--ink)}
+.cdrow button>small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:2px;font-size:13px;line-height:1.4;color:#5C5C60}
+.cdrow button:active,.dgrid button:active{transform:scale(.97)}
+.folds{background:#fff}
+.pgs .folds{padding:0!important}
+.cdrow button>b em{margin-left:5px;font-style:normal;color:#C8461F}
 .mw{padding-bottom:10px}
 .mw .ca,.mwa i{--w:124px}
 .mw button{flex-basis:124px}
@@ -1043,3 +1019,25 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 #favs{padding-top:14px}
 #favs>.tsub{margin:18px auto 6px;padding:0 16px;background:none;font-size:14px;font-weight:600}
 #favs>.tsub:first-child{margin-top:2px}
+
+
+/* 2026-12-26, less at once: the icons are a switch, and what they choose lies right under them */
+#hgw{border-bottom:.5px solid #E2E0DA}
+#hgw #hgrid{padding-bottom:0}
+#hgrid button{position:relative;padding-bottom:10px}
+#hgrid [aria-pressed=true]{font-weight:700;color:var(--ink)}
+#hgrid [aria-pressed=true]::after{content:"";position:absolute;left:50%;bottom:-.5px;width:28px;height:3px;margin-left:-14px;border-radius:3px 3px 0 0;background:#C8461F}
+#hscene>.hsec{border-top:0}
+#hdue:not(:empty){padding-top:6px}
+#hrest>.hsec{border-top:8px solid #F4F4F2}
+.lhead.vh{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+.lsub+.lfsay{padding-top:10px}
+.nwb.fresh::before{content:"";width:7px;height:7px;margin-right:5px;border-radius:50%;background:#C8461F}
+.dgrid{grid-template-columns:repeat(4,1fr)}
+.cline{display:flex;align-items:center;width:100%;min-height:56px;padding:0 16px;border-top:8px solid #F4F4F2;border-bottom:.5px solid #E2E0DA;background:#fff;font-size:17px;font-weight:700;text-align:left;color:var(--ink)}
+.cline em{margin:0 4px 0 auto;font-style:normal;font-size:14px;font-weight:500;color:var(--sub)}
+.cline .ic{color:#8A8A8E}
+.cline:active{background:#F7F6F3}
+.dc .fold>summary{justify-content:space-between;margin:0 0 10px;background:#fff}
+@media (prefers-reduced-motion:no-preference){#hscene.sw .mc{animation:scin .32s var(--spring) both}@keyframes scin{from{opacity:0;transform:translateY(10px)}}}
+.dc .fold a{color:#B93F1A}
