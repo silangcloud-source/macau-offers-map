@@ -218,6 +218,11 @@ def pay_of(p):
     if '國際銀行' in p: return 'bank', '國際銀行銀聯卡'
     if '乘車碼' in p and '拍卡' not in p: return 'any', '銀聯乘車碼'
     return 'any', '任何銀聯卡'
+def kind_needed(p):  # c: a credit card, d: an ATM card, n: only for people who do not have one yet
+    if '新申請' in p: return 'n'
+    if '借記卡' in p and '信用卡' not in p: return 'd'
+    if re.match(r'中銀銀聯信用卡', p) or '信用卡' in p and not re.search(r'二維碼|手機銀行|借記卡|BNU Pay|銀聯卡|銀行卡|中銀卡', p): return 'c'
+    return ''
 SPOTS, NOPLACE = [], set()
 def spot(a):
     if a not in PL:
@@ -296,6 +301,7 @@ for d in D:
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name), **({'na': 1} if d['類別'] == '銀行優惠·未寫明銀聯' else {}),
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
+            **({'cd': 'tfb-ctm'} if '大豐CTM' in str(d['適用方式']) else {}), **({'kd': kind_needed(str(d['適用方式']))} if el != 'any' and kind_needed(str(d['適用方式'])) else {}),
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better unless capped at a few dollars
             'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*1?\d(?![\d,])', summ) else 0,
         })

@@ -55,16 +55,28 @@ const isAway = sel => !!(sel && sel.type === 'away');
 const isList = sel => !!(sel && sel.type === 'list');
 const isColl = sel => isAway(sel) || isList(sel);
 const MS = () => (isColl(S.sel) ? null : S.sel); // the selection as the map sees it
-// The visitor's bank, kept only in this browser: offers its cards cannot use leave the home page and fade elsewhere.
-const BANKS = ['中銀', '工銀', '大豐', '大西洋', '國際'], BANK_KEY = 'mm-bank';
-let BANK = '';
-try { // earlier versions asked twice: 有沒有中銀卡 (boc / other) and 我的卡 (a card id)
-  BANK = localStorage.getItem(BANK_KEY) ?? (({ boc: '中銀', icbc: '工銀', tfb: '大豐', bnu: '大西洋', luso: '國際' })[(localStorage.getItem('mm-card') || '').split('-')[0]] || ({ boc: '中銀', other: 'any' })[localStorage.getItem('macau-offers-pay')] || '');
+// The visitor's cards, kept only in this browser. b: banks chosen without saying which card; c: cards, as "id|bank".
+// Offers none of them can use leave the home page and fade elsewhere.
+const BANKS = ['中銀', '工銀', '大豐', '大西洋', '國際'], MINE_KEY = 'mm-mine', OTHER = '其他';
+let MY = { b: [], c: [] }, MM = null;
+try { // earlier versions kept one bank (mm-bank), and before that a card id or 有沒有中銀卡
+  const v = JSON.parse(localStorage.getItem(MINE_KEY) || 'null');
+  if (v) MY = { b: [].concat(v.b || []), c: [].concat(v.c || []) };
+  else { const old = localStorage.getItem('mm-bank') ?? (({ boc: '中銀', icbc: '工銀', tfb: '大豐', bnu: '大西洋', luso: '國際' })[(localStorage.getItem('mm-card') || '').split('-')[0]] || ({ boc: '中銀', other: 'any' })[localStorage.getItem('macau-offers-pay')] || ''); if (old) MY.b = [old === 'any' ? OTHER : old]; }
 } catch (e) { /* private mode */ }
-const usable = o => !BANK || o.el === 'any' || (BANK !== 'any' && o.org === BANK);
+const orgOf = c => c.org || OTHER, isMine = c => MY.c.some(s => s.split('|')[0] === c.id), myN = () => MY.b.length + MY.c.length;
+const okFor = (o, c) => (!o.cd || o.cd === c.id) && (o.kd === 'c' ? c.kind === '信用卡' : o.kd === 'd' ? c.kind !== '信用卡' : o.kd !== 'n');
+function mine() { // bank → the cards chosen from it, or null when any of its cards counts (a card no longer on the list counts as its bank)
+  if (MM) return MM;
+  const m = new Map(MY.b.map(b => [b, null]));
+  for (const s of MY.c) { const [id, org] = s.split('|'), c = CLIST.find(x => x.id === id); if (!c || !m.has(org)) m.set(org, c ? [c] : null); else if (m.get(org)) m.get(org).push(c); }
+  return MM = m;
+}
+const usable = o => { const m = mine(); return !m.size || o.el === 'any' || m.has(o.org) && (!m.get(o.org) || m.get(o.org).some(c => okFor(o, c))); };
+const ownOnly = o => o.el !== 'any' && mine().has(o.org) && (o.org !== '中銀' || !!o.cd) && usable(o); // for holders of your card, and few others would find it
 let PICKN = 0; // how many 精選 cards are live; between two batches of offers there may be none, and then everything shows
 const isPick = o => !!o.sc || PICKN < 8;
-const onMap = o => usable(o) && (isPick(o) || o.org === BANK && BANK !== '中銀'); // what the map shows unless asked for everything
+const onMap = o => usable(o) && (isPick(o) || ownOnly(o)); // what the map shows unless asked for everything
 let BATCH = ''; // the end date most offers share: rows leave it out and one line says it instead
 const LISTS = {
   hot: { name: 'HOT 大著數', en: 'Hot', test: o => !!o.hot, note: '' },
@@ -106,7 +118,7 @@ const photoHTML = (x, cls) => {
 async function getJSON(u) { const r = await fetch(u, { cache: 'no-cache' }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
 async function boot() {
   setDetent('peek', false);
-  try { [DATA, GEO] = await Promise.all([getJSON('data/offers.json'), getJSON('data/geo.json')]); [LIFE, PHOTOS, CARDS, CLIST] = await Promise.all([getJSON('data/life.json').catch(() => ({})), getJSON('data/photos.json').catch(() => ({})), getJSON('data/cards.json').catch(() => ({ cards: [] })), getJSON('data/cardlist.json').catch(() => [])]); }
+  try { [DATA, GEO] = await Promise.all([getJSON('data/offers.json'), getJSON('data/geo.json')]); [LIFE, PHOTOS, CARDS, CLIST] = await Promise.all([getJSON('data/life.json').catch(() => ({})), getJSON('data/photos.json').catch(() => ({})), getJSON('data/cards.json').catch(() => ({ cards: [] })), getJSON('data/cardlist.json').catch(() => [])]); MM = null; }
   catch (e) { console.warn(e); renderFatal(); return; }
   for (const f of GEO.districts.features) { DIST[f.properties.name] = f.properties; BY_SLUG[slug(f.properties.en)] = { type: 'district', name: f.properties.name }; }
   for (const a of GEO.areas) { AREA[a.name] = a; a.districts.forEach(d => AREA_OF[d] = a.name); if (a.districts.length > 1) BY_SLUG[slug(a.en)] = { type: 'area', name: a.name }; }
@@ -359,6 +371,7 @@ function shopsText(members, shared) { // 百話廊（地舖）、盛焰（GM層�
 }
 const periodText = o => o.e >= '9999' ? '長期' : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
 const runBy = o => o.k === 'free' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
+const payMine = o => { const l = o.el !== 'any' && usable(o) && mine().get(o.org); return l ? `<span class="okc">${ic('check', 14, 3)}你的${esc(l.find(c => okFor(o, c)).n)}可用</span>` : ''; };
 const payFact = o => `${o.pay}${o.na ? '；條款沒有寫明銀聯，付款前先問' : ''}${usable(o) ? '' : '（你可能用不了）'}`;
 function stripHTML(x) {
   const o = x.members ? x.members[0] : x;
@@ -384,9 +397,9 @@ const seeAll = (attr, n) => `<button type="button" ${attr}>${n} 項${ic('chevron
 // Categories are the chips at the top, places are the map; rows repeating them were cut.
 function startHTML(items) {
   const top = items.filter(o => o.pl.length && !o.mg).sort((a, b) => worth(b) - worth(a)).slice(0, 8);
-  const few = !S.every && !S.q.trim() && BANK && BANK !== '中銀';
+  const few = !S.every && !S.q.trim() && myN() && !mine().has('中銀');
   return (top.length ? hrow('pick', S.every ? '優惠' : '精選優惠', top, '') : '') + awayCard()
-    + (few ? `<div class="mfew"><p>地圖只留下${BANK === 'any' ? '任何銀聯卡都能用' : `${esc(BANK)}用得到`}的優惠。</p><button type="button" data-act="every">看全部 ${ALL.length} 項</button></div>` : '');
+    + (few ? `<div class="mfew"><p>地圖只留下你的卡用得到的優惠。</p><button type="button" data-act="every">看全部 ${ALL.length} 項</button></div>` : '');
 }
 // A district's list, split by category with a coloured heading for each
 function bySections(rest) {
@@ -595,7 +608,7 @@ function renderStrip() {
     rail.hidden = true; hlNow = []; return;
   }
   document.body.dataset.strip = '1'; document.documentElement.style.setProperty('--sh', safe().b + 'px');
-  const l = railItems(), key = [S.place, S.cat, BANK, S.every, S.byMe && S.me, l.map(hcKey).join()].join('|');
+  const l = railItems(), key = [S.place, S.cat, JSON.stringify(MY), S.every, S.byMe && S.me, l.map(hcKey).join()].join('|');
   if (rail.dataset.k !== key || !rail.innerHTML) {
     railL = l.slice(0, RAILMAX);
     rail.innerHTML = !l.length ? `<div class="rnone"><b>這裡暫時沒有優惠</b><button type="button" data-act="whole">看全澳</button></div>`
@@ -659,11 +672,18 @@ function followMap() { // after the visitor's own move has come to rest
 }
 const stripOn = () => !$('#strip').hidden;
 
-function setBank(v) {
-  BANK = v; EXP.clear(); try { localStorage.setItem(BANK_KEY, v); localStorage.removeItem('mm-card'); localStorage.removeItem('macau-offers-pay'); } catch (e) {}
-  const y = list.scrollTop; render(); list.scrollTop = y;
-  refreshTabs(); toast('credit-card', !v ? '現在全部都看' : v === 'any' ? '只留下任何銀聯卡都能用的優惠' : `只留下${v}用得到的優惠`);
+let mineNew = false; // changed on 我的卡 or a card's page: what lies under it is redrawn once, on the way out
+function saveMine() { MM = null; mineNew = true; try { localStorage.setItem(MINE_KEY, JSON.stringify(MY)); ['mm-bank', 'mm-card', 'macau-offers-pay'].forEach(k => localStorage.removeItem(k)); } catch (e) {} }
+function applyMine() {
+  mineNew = false; EXP.clear(); const y = list.scrollTop; render(); list.scrollTop = y;
+  refreshTabs(); if (TAB === 'home') $('#home').scrollTo({ top: 0 }); toast('credit-card', myN() ? '只留下你的卡用得到的優惠' : '現在全部都看');
 }
+function pickCard(id) { // one card in or out; naming a card replaces 「不分哪張」 of the same bank
+  const c = CLIST.find(x => x.id === id); if (!c) return; const s = id + '|' + orgOf(c);
+  if (isMine(c)) MY.c = MY.c.filter(x => x !== s); else { MY.c.push(s); MY.b = MY.b.filter(b => b !== orgOf(c)); }
+  saveMine();
+}
+function pickBank(b) { if (MY.b.includes(b)) MY.b = MY.b.filter(x => x !== b); else { MY.b.push(b); MY.c = MY.c.filter(s => s.split('|')[1] !== b); } saveMine(); }
 
 /* ---------- search ---------- */
 const qi = $('#q');
@@ -1351,7 +1371,7 @@ function openAbout() {
 <p>首頁和地圖只放精選，揀選看三點：居民平時會用、不用特意多花錢、容易去到。沒有收費排名；其餘優惠可用搜尋找到，地圖也可在篩選裡改看全部。</p>
 <p>優惠標籤（例如 88折、滿100減20）由官方簡介整理；「折扣最多」按可換算的最大折扣排列，只供參考。</p>
 <h3>私隱</h3>
-<p>不設帳戶、不放廣告、不收集個人資料。「我的銀行」的選擇只存在你手機的瀏覽器裡，用來排列優惠，不會傳送出去。「我附近」只在你的手機上用位置判斷所在片區，不會傳送出去。地圖資料隨網站一併提供，看地圖時不會連到其他地圖服務；只有地圖程式庫從公共程式庫網站載入。</p>
+<p>不設帳戶、不放廣告、不收集個人資料。「我的卡」只記下你選了哪些卡，存在你手機的瀏覽器裡，用來排列優惠，不會傳送出去，也不需要卡號。「我附近」只在你的手機上用位置判斷所在片區，不會傳送出去。地圖資料隨網站一併提供，看地圖時不會連到其他地圖服務；只有地圖程式庫從公共程式庫網站載入。</p>
 <h3>商標</h3>
 <p>文中提及的機構、商戶及酒店名稱只用作說明優惠所在，相關商標屬各自擁有人。</p>
 ${Object.keys(PHOTOS).length ? `<h3>相片</h3>
@@ -1365,9 +1385,9 @@ $('#brand').addEventListener('click', e => { e.preventDefault(); openAbout(); })
 const TOUR_KEY = 'mm-tour';
 const TOUR = [
   { el: '#hsearch', t: '搜尋全部優惠', d: '想找某間商戶、酒店或片區，在這裡輸入名字，全部優惠都找得到。' },
-  { el: '.hbank', t: '選你的銀行', d: '選一次就好，首頁只留下你的銀聯卡用得到的優惠。選擇只存在這部手機。' },
+  { el: '.hbank', t: '我的卡和收藏', d: '在這裡選你有的銀聯卡，首頁就只留下用得到的優惠，不用輸入卡號。收藏的優惠也放在這裡。' },
   { el: '#hgrid', t: '按生活場景看', d: '點「食飯」「日用」「北上外遊」就會跳到那一段；最上面的「今日用得著」每天不同。' },
-  { el: '#tabs', t: '全部優惠和信用卡', d: '首頁只放常用的。「優惠」按類別、地區和銀行列出全部；「信用卡」可逐間銀行看；收藏在「我的」。' },
+  { el: '#tabs', t: '全部優惠和信用卡', d: '首頁只放常用的。「優惠」按類別、地區和銀行列出全部；「信用卡」教你什麼場合用哪張。' },
 ];
 const tour = document.createElement('div');
 tour.id = 'tour'; tour.hidden = true;
@@ -1582,7 +1602,7 @@ function cardHTML(x) {
 }
 function homeShell() {
   const home = $('#home');
-  home.innerHTML = `<section id="hero" aria-roledescription="carousel" aria-label="精選優惠"><header class="hh"><h1 class="wm">澳門<b>著數</b></h1><button class="hbrand" type="button" data-act="about" aria-label="關於本網站：獨立整理，非官方網站">非官方</button><button class="hbank" type="button" data-open="cards" hidden></button></header><div class="hs-t"></div><div class="hs-d" aria-hidden="true"></div><button class="hs-p" type="button" hidden></button></section>
+  home.innerHTML = `<section id="hero" aria-roledescription="carousel" aria-label="精選優惠"><header class="hh"><h1 class="wm">澳門<b>著數</b></h1><button class="hbrand" type="button" data-act="about" aria-label="關於本網站：獨立整理，非官方網站">非官方</button><button class="hbank" type="button" data-open="mine" aria-label="我的：我的卡和收藏">${ic('user', 16, 2.3)}我的</button></header><div class="hs-t"></div><div class="hs-d" aria-hidden="true"></div><button class="hs-p" type="button" hidden></button></section>
 <div class="hbody"><div class="hsrow"><label class="hsr" id="hsearch">${ic('search', 18, 2.4)}<input id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="搜尋商戶、酒店或片區" aria-label="搜尋商戶、酒店或片區"><button id="hqx" type="button" aria-label="清除搜尋字眼" hidden>${ic('x', 14, 2.6)}</button></label><button id="hcancel" type="button">取消</button></div>
 <div id="hmain"><div id="hgw"><nav id="hgrid" aria-label="生活場景"></nav><button id="htip" type="button" tabindex="-1" aria-hidden="true" hidden></button></div><div id="hdue"></div><nav id="hstrip" aria-label="快速前往"><div></div></nav><div id="hsecs"></div></div>
 <div id="hres" hidden><div id="hbar"></div><div id="hfeed" aria-live="polite"></div></div></div>`;
@@ -1643,7 +1663,6 @@ function heroStep() {
 }
 function renderHero() {
   const el = $('#hero'), L = HEROES.map(k => [k, heroItem(k)]).filter(([, x]) => x), sig = L.map(([k, x]) => k + hcKey(x)).join() + CLIST.length;
-  const hb = el.querySelector('.hbank'); hb.hidden = false; hb.innerHTML = `${ic('credit-card', 15, 2.2)}${BANK === 'any' ? '其他銀聯卡' : esc(BANK) || '選銀行'}${ic('chevron-down', 12, 2.8)}`; hb.setAttribute('aria-label', BANK ? `我的銀行：${BANK === 'any' ? '其他' : BANK}，點按更改` : '選擇你的銀行');
   if (sig === heroSig) return;
   heroSig = sig; el.classList.toggle('none', !L.length);
   const slides = L.map(([k, x], i) => {
@@ -1711,9 +1730,9 @@ function todayItems() {
 const EXP = new Set(), FIRST = 3;
 function renderSecs() {
   const today = todayItems(), said = new Set(today.slice(0, 4).map(hcKey)), secs = SCENES.map(([k, l, i, en]) => [k, l, i, picksIn(k).sort((a, b) => said.has(hcKey(a)) - said.has(hcKey(b))), en]).filter(s => s[3].length); // what today's part already shows comes last further down
-  const own = BANK && BANK !== 'any' && BANK !== '中銀' ? arrange(ALL.filter(o => o.org === BANK && !o.sc).sort(byValue)) : [];
-  if (own.length) secs.unshift(['own', `${BANK}客戶`, 'jewel', own, 'For you']);
-  if (PICKN < 8) { const rest = arrange(ALL.filter(o => !o.sc && usable(o) && !(own.length && o.org === BANK)).sort(byValue)); if (rest.length) secs.push(['rest', '其他優惠', 'all', rest, 'More']); } // between two batches of offers
+  const ownL = ALL.filter(o => ownOnly(o) && !o.sc), own = arrange([...ownL].sort(byValue));
+  if (own.length) secs.unshift(['own', '你的卡專屬', 'jewel', own, 'For you']);
+  if (PICKN < 8) { const rest = arrange(ALL.filter(o => !o.sc && usable(o) && !ownL.includes(o)).sort(byValue)); if (rest.length) secs.push(['rest', '其他優惠', 'all', rest, 'More']); } // between two batches of offers
   $('#hgrid').innerHTML = secs.filter(s => !['own', 'rest'].includes(s[0])).map(([k, l, i]) => `<button type="button" data-jump="${k}"><span>${catImg(i, 40)}</span>${l}</button>`).join('');
   $('#hgrid').hidden = $('#hgrid').children.length < 3;
   $('#hstrip').firstChild.innerHTML = [['today', '今日'], ...(lifeRows().length ? [['life', '格價']] : []), ...(guides().some(s => s.cards.length) ? [['card', '信用卡']] : []), ...secs].map(([k, l]) => k === 'today' && !today.length ? '' : `<button type="button" data-jump="${k}">${l}</button>`).join('');
@@ -1721,13 +1740,13 @@ function renderSecs() {
     const all = EXP.has(k) || l.length <= cap + 1;
     return `<section class="hsec" id="sc-${k}"><h2>${catImg(icon, 26)}${title}<em>${sub}</em>${['eat', 'buy'].includes(k) ? `<button class="nearb" type="button" data-near="${k}" aria-pressed="${H.near}">${ic('navigation', 14, 2.4)}離我近</button>` : ''}</h2><div class="hcards">${(all ? l : l.slice(0, cap)).map(cardHTML).join('')}</div>${all ? '' : `<button class="more" type="button" data-expand="${k}">再看 ${l.length - cap} 項</button>`}</section>`;
   };
-  const cs = guides().filter(s => s.cards.length), cards = cs.length ? `<section class="hsec" id="sc-card"><h2>${catImg('card', 26)}用哪張卡<em><span lang="en">Cards</span></em><button class="nearb" type="button" data-tab="card">全部${ic('chevron-right', 14, 2.6)}</button></h2>
+  const cs = guides().filter(s => s.cards.length), cards = cs.length ? `<section class="hsec" id="sc-card"><h2>${catImg('card', 26)}用哪張卡<em><span lang="en">Cards</span></em><button class="nearb" type="button" ${myN() ? 'data-tab="card">全部' : 'data-open="cards">選我的卡'}${ic('chevron-right', 14, 2.6)}</button></h2>
 <div class="cdrow">${cs.map(s => { const x = s.cards[0], c = x.card; return `<button type="button" data-gs="${s.k}">${artOf(c)}<b>${esc(s.l)}${x.t ? `<em>${esc(x.t)}</em>` : ''}</b><small>${esc(c.n)}</small></button>`; }).join('')}</div></section>` : '';
   $('#hsecs').innerHTML = (today.length ? sec('today', 'cash', '今日用得著', `<span lang="en">Today</span> · 星期${DAYC[DOW]}`, today, 4) : '')
     + (lifeRows().length ? `<section class="hsec" id="sc-life"><h2>${catImg('cart', 26)}格價<em><span lang="en">Prices</span></em></h2><div class="hcards">${lifeRows().join('')}</div></section>` : '')
     + cards + secs.map(([k, l, i, x, en]) => sec(k, i, l, `<span lang="en">${en}</span>`, x, FIRST)).join('')
     + (!today.length && !secs.length ? emptyHTML('calendar-x', '這一批優惠已結束', `資料更新於 ${fmt(DATA.updated)}，新一批整理好就會放上來。`) : '')
-    + (BANK && BANK !== '中銀' ? `<div class="hmore"><b>${BANK === 'any' ? '任何銀聯卡都能用的優惠' : `${esc(BANK)}能用的優惠`}暫時不多</b><p>現時大部分優惠只限中國銀行澳門的銀聯卡。</p><button type="button" data-bank="中銀">看看中銀的優惠</button></div>` : '')
+    + (myN() && !mine().has('中銀') ? `<div class="hmore"><b>你的卡能用的優惠暫時不多</b><p>現時大部分優惠只限中國銀行澳門的銀聯卡。</p><button type="button" data-open="l:bank:中銀">看看中銀的優惠</button></div>` : '')
     + `<p class="hfoot">個人整理，非官方；以官方條款為準。<button type="button" data-act="about">關於本網站</button></p>`;
   delete $('#hstrip').dataset.cur; spy(); // the names were redrawn: mark the current one again
 }
@@ -1829,7 +1848,7 @@ function groupPageHTML(x) { // a merged card: what they share, then each place, 
   if (S.me) sets.forEach(q => q[1].sort((a, b) => nearOf(a) - nearOf(b)));
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b><button type="button" data-pg="fav" aria-pressed="${isFav(x.key)}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" data-g="1" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><h1>${esc(name)}</h1><p class="pgsub">${esc([spotText(x), sc && sc[1]].filter(Boolean).join(' · '))}</p></div>
-<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(textOf(x))}</p></div><dl>${facts.map(([k, t]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(t)}</dd>`).join('')}</dl></section>
+<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(textOf(x))}</p></div><dl>${facts.map(([k, t]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(t)}${k === '付款' ? payMine(o) : ''}</dd>`).join('')}</dl></section>
 ${sets.length > 1 ? `<section class="folds">${sets.map(([t, l]) => foldHTML(`g:${x.key}:${t}`, `${esc(t)}<em>${l.length}</em>`, `<div class="crows">${l.map(row).join('')}</div>`, 'big')).join('')}</section>`
     : sets.map(([t, l]) => `<section><h2>${esc(t)}<em>${l.length}</em></h2><div class="crows">${l.slice(0, l.length > 7 ? 5 : 7).map(row).join('')}</div>${l.length > 7 ? foldHTML(`g:${x.key}`, `其餘 ${l.length - 5} 間`, `<div class="crows">${l.slice(5).map(row).join('')}</div>`) : ''}</section>`).join('')}
 <p class="note">由${esc(o.orgFull || o.org)}發起。點每間可看地址和官方條款；簡介為自行整理的要點，以官方條款為準。</p></div>`;
@@ -1849,7 +1868,7 @@ function pageHTML(x) {
 <button type="button" data-pg="fav" aria-pressed="${isFav(hcKey(x))}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><h1>${esc(name)}</h1><p class="pgsub">${esc([areaText(o), TILES.find(t => t[0] === tile)?.[1] || (o.cat === '其他' ? '' : o.cat)].filter(Boolean).join(' · '))}</p></div>
 <section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p>${o.wd ? `<span class="wd${onToday(o) ? '' : ' off'}">${onToday(o) ? '今日可用' : '今日不適用'} · ${daysText(o)}</span>` : ''}</div>
-<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
+<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}${k === '付款' ? payMine(o) : ''}</dd>`).join('')}</dl>
 ${nav || canMap ? `<div class="acts">${nav}${canMap ? `<button class="act" type="button" data-pg="map">${ic('map-pin', 17, 2.4)}地圖上看</button>` : ''}</div>` : ''}
 <a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></section>
 ${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.slice(0, shops.length > 4 ? 3 : 4).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${shops.length > 4 ? foldHTML('b:' + hcKey(x), `其餘 ${shops.length - 3} 間`, `<ul class="pgl">${shops.slice(3).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`) : ''}</section>` : ''}
@@ -1858,12 +1877,12 @@ ${around.length ? `<section><h2>${o.x.length ? '北上外遊還可以用' : near
 }
 function openPage(key, push = true) {
   if (push && key.startsWith('l:') && pageKey !== key) delete LS[key];
-  const html = key === 'cards' ? cardsHTML() : key === 'p:super' ? superHTML() : key === 'p:fuel' ? fuelHTML() : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key)) : '';
+  const html = key === 'mine' ? mineHTML() : key === 'cards' ? cardsHTML() : key === 'p:super' ? superHTML() : key === 'p:fuel' ? fuelHTML() : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key)) : '';
   if (!html) return;
   const pg = $('#page'), was = !pg.hidden;
   if (was && pageKey) PGY[pageKey] = pg.querySelector('.pgs')?.scrollTop || 0; // going back lands where the reader left
   const keep = pageKey === key || !push ? PGY[key] || 0 : 0;
-  pageKey = key; pg.innerHTML = html; pg.setAttribute('aria-label', key === 'cards' ? '我的銀行' : key.startsWith('p:') ? '格價' : key.startsWith('c:') ? '信用卡' : key.startsWith('l:') ? '優惠列表' : '商戶'); pg.hidden = false; pg.querySelector('.pgs').scrollTop = keep;
+  pageKey = key; pg.innerHTML = html; pg.setAttribute('aria-label', key === 'mine' ? '我的' : key === 'cards' ? '我的卡' : key.startsWith('p:') ? '格價' : key.startsWith('c:') ? '信用卡' : key.startsWith('l:') ? '優惠列表' : '商戶'); pg.hidden = false; pg.querySelector('.pgs').scrollTop = keep;
   const cur = pg.querySelector('.lsub [aria-pressed=true]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 60;
   if (!was) pageFrom = document.activeElement;
   document.body.dataset.page = '1'; tintBar(); veil();
@@ -1881,6 +1900,7 @@ function closePage(fromPop, then) {
     g.querySelector('.pgs').scrollTop = y; g.addEventListener('animationend', () => g.remove()); setTimeout(() => g.remove(), 600);
   }
   pg.hidden = true; pg.innerHTML = ''; pageKey = ''; delete document.body.dataset.page; tintBar(); veil(); refocus(pageFrom); pageFrom = null;
+  if (mineNew) applyMine();
   if (!fromPop && history.state && history.state.pg) { afterPop = then || null; history.back(); } else if (then) then();
 }
 addEventListener('popstate', () => {
@@ -1895,7 +1915,7 @@ addEventListener('popstate', () => {
   if (!had && searching && !(history.state && history.state.hs)) leaveSearch(true);
 });
 
-/* ---------- 選銀行: with one bank's cards the offers are nearly the same, so the choice is the bank, not the card.
+/* ---------- 我的卡 and the card pages.
    The cards themselves are in the 信用卡 tab; facts come from each bank's own page ---------- */
 const cardOf = id => { const c = CLIST.find(x => x.id === id), f = CARDS.cards.find(x => x.id === id); return c || f ? { ...c, ...f, lv: (c || f).lv, who: c ? c.who : '', ok: c ? c.ok : true, at: c ? c.at : CARDS.checked } : null; };
 const credits = () => CLIST.filter(c => c.kind === '信用卡');
@@ -1908,34 +1928,44 @@ const FOLD = new Set();
 const foldHTML = (key, label, inner, cls = '') => `<details class="fold ${cls}" data-fold="${esc(key)}"${FOLD.has(key) ? ' open' : ''}><summary><span>${label}</span>${ic('chevron-down', 16, 2.6)}</summary>${inner}</details>`;
 document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.fold; if (k) FOLD[e.target.open ? 'add' : 'delete'](k); }, true);
 const pgBar = t => `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(t)}</b><i class="pgsp"></i></div>`;
-function countFor(b) { const keep = BANK; BANK = b; const n = ALL.filter(usable).length; BANK = keep; return n; }
+const forBank = b => ALL.filter(o => o.el === 'any' || o.org === b), countFor = b => forBank(b).length;
+const forCard = c => ALL.filter(o => o.el === 'any' || c.org && o.org === c.org && okFor(o, c));
+const cardRank = c => (c.ok ? 0 : 4) + (c.kind === '信用卡' ? 0 : 2) + (CARDS.cards.some(f => f.id === c.id) ? 0 : 1);
+const bankName = b => b === OTHER ? '其他銀行' : (CLIST.find(c => c.org === b) || {}).bank || b;
+const tick = `<i class="tk">${ic('check', 15, 3)}</i>`;
+// 我的卡: pick any number of cards, bank by bank. Never a card number, only which cards
 function cardsHTML() {
-  const pick = (b, name, sub) => `<button class="bpick" type="button" role="radio" data-bank="${b}" aria-checked="${BANK === b}"><span><b>${esc(name)}</b><small>${sub}</small></span><i>${ic('check', 15, 3)}</i></button>`;
-  return `${pgBar('我的銀行')}<div class="pgs"><div class="pghead"><h1>你用哪間銀行的銀聯卡？</h1><p class="pgsub">選好後，首頁只留下你用得到的優惠。只存在這部手機。</p></div>
-<div role="radiogroup" aria-label="我的銀行">${BANKS.map(b => `<section class="bsec">${pick(b, (CARDS.cards.find(x => x.org === b) || {}).bank || b, `${countFor(b)} 項優惠可用`)}</section>`).join('')}
-<section class="bsec">${pick('any', '其他銀行', `${countFor('any')} 項優惠，任何銀聯卡都能用`)}</section>
-<section class="bsec">${pick('', '不選，全部都看', '會標明每項優惠要用哪張卡')}</section></div></div>`;
+  const sec = b => {
+    const l = CLIST.filter(c => orgOf(c) === b).sort((x, y) => cardRank(x) - cardRank(y)), k = l.filter(isMine).length, any = MY.b.includes(b);
+    return foldHTML('m:' + b, `${esc(bankName(b))}${k ? `<em class="on">${k} 張</em>` : any ? '<em class="on">已選</em>' : ''}`, `<div class="crows"><button class="crow" type="button" role="checkbox" aria-checked="${any}" data-mb="${b}"><span><b>不確定是哪張</b><small>${b === OTHER ? '看任何銀聯卡都能用的優惠' : `先看${esc(b)}的卡能用的優惠`}</small></span>${tick}</button>
+${l.map(c => `<button class="crow" type="button" role="checkbox" aria-checked="${isMine(c)}" data-mc="${esc(c.id)}">${artOf(c)}<span><b>${esc(c.n)}</b>${b === OTHER || c.kind !== '信用卡' ? `<small>${esc([b === OTHER ? c.bank : '', c.kind === '信用卡' ? '' : '提款卡'].filter(Boolean).join(' · '))}</small>` : ''}</span>${tick}</button>`).join('')}</div>`, 'big myk');
+  };
+  const n = ALL.filter(usable).length, held = CLIST.filter(isMine);
+  return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>我的卡</b>${myN() ? '<button class="pgtx" type="button" data-mb="">清除</button>' : '<i class="pgsp"></i>'}</div>
+<div class="pgs"><div class="pghead"><h1>你有哪些銀聯卡？</h1><p class="pgsub">可以選多張，不用輸入卡號，只記在這部手機。</p></div><div class="folds">${[...BANKS, ...(CLIST.some(c => !c.org) || !CLIST.length ? [OTHER] : [])].map(sec).join('')}</div></div>
+<div class="mbar">${held.length ? `<span class="mfan" aria-hidden="true">${held.slice(-3).map(artOf).join('')}</span>` : ''}<button type="button" data-pg="done" aria-live="polite">${myN() ? `看用得到的 ${n} 項優惠` : `先不選，看全部 ${n} 項`}</button></div>`;
 }
 function cardPageHTML(c) {
-  const promo = (c.promo || []).filter(([, , s, e]) => s <= TODAY && TODAY <= e), has = !!c.rows, b = BANKS.includes(c.org) ? c.org : 'any', n = countFor(b);
+  const promo = (c.promo || []).filter(([, , s, e]) => s <= TODAY && TODAY <= e), has = !!c.rows, n = forCard(c).length, on = isMine(c);
   const use = (CARDS.scenes || []).flatMap(s => s.cards.filter(x => x.c === c.id && (!x.e || TODAY <= x.e)).map(x => [s.l, [[x.t, x.b].filter(Boolean).join('：'), x.m].filter(Boolean).join('；') + (x.e ? `（至 ${fmt(x.e)}）` : '')]));
   const rows = [...use, ...(c.rows || []).filter(([k]) => !(use.length && k === '特點')), ...promo.map(([k, v, , e]) => [k, `${v}（至 ${fmt(e)}）`]), ...(c.who ? [['聯名／對象', c.who]] : []), ...(c.cur ? [['結算貨幣', c.cur]] : []), ...(c.ok ? [] : [['申請', '官網未寫明現在能否申請']])];
   return `${pgBar(c.n)}<div class="pgs"><div class="pghead chead">${artOf(c)}<div><h1>${esc(c.n)}</h1><p class="pgsub">${esc([c.bank, c.kind === '借記卡' ? '提款卡' : c.kind, (c.lv || '').replace(/、/g, '／')].filter(Boolean).join(' · '))}</p></div></div>
 <section class="pgo">${c.say ? `<p class="bsay">${esc(c.say)}</p>` : ''}${rows.length ? `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}
 ${has ? '' : '<p class="cnone">年費、積分和申請條件請看銀行官方頁。</p>'}<a class="go" href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener noreferrer">查看銀行官方頁${ic('arrow-up-right', 16, 2.4)}</a></section>
-${n ? `<div class="acts one"><button class="act" type="button" data-open="l:bank:${b}">${b === 'any' ? '任何銀聯卡都能用的' : `用${esc(b)}的卡可享的`} ${n} 項優惠</button></div>` : ''}
+<div class="acts one">${n ? `<button class="act" type="button" data-open="l:card:${esc(c.id)}">用得到的 ${n} 項優惠</button>` : ''}<button class="act have" type="button" data-mc="${esc(c.id)}" aria-pressed="${on}">${on ? `${ic('check', 16, 3)}我有這張` : '我有這張卡'}</button></div>
 <p class="note">資料在 ${fmt(c.at)} 按銀行網頁整理，年費、回贈和申請條件以銀行最新公布為準。</p></div>`;
 }
 
 /* ---------- 信用卡 tab: first which card does what in everyday situations (data/cards.json "scenes"), then every UnionPay card on the list, bank by bank.
-   What each bank publishes, with its limits and last day; no ranking. The cards of the bank you chose come first. ---------- */
+   What each bank publishes, with its limits and last day; no ranking. Once you say which cards you hold, only those are shown and the others are folded away. ---------- */
 let CK = 'guide', GS = 'eat';
 const inDate = l => ((l || []).find(([, e]) => !e || TODAY <= e) || [''])[0];
 const guideOf = s => {
-  const cards = s.cards.map(x => ({ ...x, card: CLIST.find(c => c.id === x.c) })).filter(x => x.card && (!x.e || TODAY <= x.e)), own = x => x.card.org === BANK ? 0 : 1;
-  return { ...s, cards: cards.sort((a, b) => own(a) - own(b)), offers: s.offers.map(id => ALL.find(o => o.id === id)).filter(o => o && usable(o)).slice(0, 3) };
+  const M = mine(), held = c => !M.size || isMine(c) || M.has(orgOf(c)) && !M.get(orgOf(c));
+  const L = s.cards.map(x => ({ ...x, card: CLIST.find(c => c.id === x.c) })).filter(x => x.card && (!x.e || TODAY <= x.e));
+  return { ...s, cards: L.filter(x => held(x.card)), rest: L.filter(x => !held(x.card)), tip: (s.tip || []).filter(t => !M.size || !t[2] || t[2].some(b => M.has(b))), offers: s.offers.map(id => ALL.find(o => o.id === id)).filter(o => o && usable(o)).slice(0, 3) };
 };
-const guides = () => (CARDS.scenes || []).map(guideOf).filter(s => s.cards.length || s.offers.length);
+const guides = () => (CARDS.scenes || []).map(guideOf).filter(s => s.cards.length || s.rest.length || s.offers.length);
 const guideFig = t => t ? `<span class="md">${/\d/.test(t) ? dealHTML(t) : `<b class="w">${esc(t)}</b>`}</span>` : '';
 const guideRow = x => {
   const c = x.card, left = x.e ? dayN(x.e) - dayN(TODAY) : 1e9, l = [x.m, c.org && !c.n.includes(c.org) ? c.bank : '', c.ok ? '' : '官網未寫明現在能否申請'].filter(Boolean).map(esc);
@@ -1947,19 +1977,21 @@ function guideHTML() {
   const say = inDate(s.say), tip = inDate(s.tip);
   return `<nav class="kg-s" aria-label="場景">${G.map(x => `<button type="button" data-gs="${x.k}" aria-pressed="${x === s}">${catImg(x.i, 38)}<span>${esc(x.l)}</span></button>`).join('')}</nav>
 <section class="kg-say" aria-live="polite"><h2>${esc(say)}</h2>${tip ? `<p>${esc(tip)}</p>` : ''}</section>
-${s.cards.length ? `<div class="hcards">${s.cards.map(guideRow).join('')}</div>` : ''}
+${s.cards.length ? `<div class="hcards">${s.cards.map(guideRow).join('')}</div>` : s.rest.length ? `<p class="kg-n">你的卡在這裡沒有特別回贈${s.offers.length ? '，可以先用下面的優惠' : ''}。</p>` : ''}
 ${s.offers.length ? `<section class="hsec kg-o"><h2>現在有的優惠</h2><div class="hcards">${s.offers.map(cardHTML).join('')}</div></section>` : ''}
+${s.rest.length ? foldHTML('g:' + s.k, `其他有好處的卡<em>${s.rest.length}</em>`, `<div class="hcards">${s.rest.map(guideRow).join('')}</div>`, 'big kg-r') : ''}
 <p class="note">按銀行公布的條款整理，次序不是排名。回贈、上限和申請條件以銀行最新公布為準。</p>`;
 }
 function renderCards() {
   const seg = `<div class="ckseg" role="group" aria-label="看甚麼">${[['guide', '用哪張'], ['信用卡', '信用卡'], ['借記卡', '提款卡']].map(([k, l]) => `<button type="button" data-ck="${k}" aria-pressed="${k === CK}">${l}</button>`).join('')}</div>`;
   $('#cardp').classList.toggle('gd', CK === 'guide');
-  if (CK === 'guide') { $('#cardp').innerHTML = `<header class="th"><h1>信用卡<em lang="en">Cards</em></h1>${seg}</header>${CLIST.length ? guideHTML() : emptyHTML('wifi-off', '卡片資料載入不到', '請檢查網絡後重新整理。')}`; return; }
+  const top = `<header class="th"><div class="thc"><h1>信用卡<em lang="en">Cards</em></h1><button class="nearb" type="button" data-open="cards">${ic('credit-card', 15, 2.4)}${myN() ? `我的卡 ${myN()}` : '選我的卡'}</button></div>${seg}</header>`;
+  if (CK === 'guide') { $('#cardp').innerHTML = `${top}${CLIST.length ? guideHTML() : emptyHTML('wifi-off', '卡片資料載入不到', '請檢查網絡後重新整理。')}`; return; }
   const L = CLIST.filter(c => c.kind === CK), B = [...by(L, c => c.bank)], short = b => (L.find(c => c.bank === b).org || b.replace(/^澳門(?=商業|發展)|銀行(澳門分行|澳門)?$|澳門分行$/g, ''));
   const told = c => CARDS.cards.some(f => f.id === c.id), rank = c => (c.ok ? 0 : 2) + (told(c) ? 0 : 1);
-  $('#cardp').innerHTML = `<header class="th"><h1>信用卡<em lang="en">Cards</em></h1>${seg}</header>
+  $('#cardp').innerHTML = `${top}
 ${B.length ? `<nav class="lsub" aria-label="銀行"><div>${B.map(([b], i) => `<button type="button" data-cb="${i}">${esc(short(b))}</button>`).join('')}</div></nav>
-${B.map(([b, l], i) => `<section class="cbank" id="cb-${i}"><h2>${esc(b)}</h2>${(rows => rows.length > 4 ? `<div class="crows">${rows.slice(0, 3).join('')}</div>${foldHTML(`k:${CK}:${b}`, `其餘 ${rows.length - 3} 張`, `<div class="crows">${rows.slice(3).join('')}</div>`)}` : `<div class="crows">${rows.join('')}</div>`)([...l].sort((x, y) => rank(x) - rank(y)).map(c => `<button class="crow${c.ok ? '' : ' nu'}" type="button" data-open="c:${esc(c.id)}">${artOf(c)}<span><b>${esc(c.n)}</b><small>${esc(c.ok ? cardLine(c) : '官網未寫明現在能否申請')}</small></span>${ic('chevron-right', 16, 2.6)}</button>`))}</section>`).join('')}
+${B.map(([b, l], i) => `<section class="cbank" id="cb-${i}"><h2>${esc(b)}</h2>${(rows => rows.length > 4 ? `<div class="crows">${rows.slice(0, 3).join('')}</div>${foldHTML(`k:${CK}:${b}`, `其餘 ${rows.length - 3} 張`, `<div class="crows">${rows.slice(3).join('')}</div>`)}` : `<div class="crows">${rows.join('')}</div>`)([...l].sort((x, y) => rank(x) - rank(y)).map(c => `<button class="crow${c.ok ? '' : ' nu'}" type="button" data-open="c:${esc(c.id)}">${artOf(c)}<span><b>${esc(c.n)}</b><small>${esc(c.ok ? cardLine(c) : '官網未寫明現在能否申請')}</small></span>${isMine(c) ? '<em class="on">我的</em>' : ''}${ic('chevron-right', 16, 2.6)}</button>`))}</section>`).join('')}
 <p class="note">次序不是排名，也不代表推薦。卡的顏色按等級畫，不是實際卡面。資料按銀行網頁整理，以銀行最新公布為準。</p>` : emptyHTML('wifi-off', '卡片資料載入不到', '請檢查網絡後重新整理。')}`;
 }
 
@@ -2040,7 +2072,8 @@ function listDef(key) {
     return { title: d[1], icon: d[2], items, subs: k === 'hotel' ? [...by(items.filter(venue), venue)].sort((a, b) => b[1].length - a[1].length).map(([v]) => [v, v, o => venue(o) === v]).concat([['-', '其他酒店', o => !venue(o)]]) : k === 'away' ? ZONES.map(x => [x, x, o => o.x.includes(x)]) : area.filter(a => a[0] !== 'away') }; }
   if (t === 'up') return { title: '銀聯活動', icon: 'cash', items: ALL.filter(o => o.k === 'up'), subs: [['mo', '澳門', o => !o.x.length], ...ZONES.map(x => [x, x, o => o.x.includes(x)])] };
   if (t === 'area') { const a = area.find(x => x[0] === k); return a && { title: a[1], icon: 'near', items: ALL.filter(a[2]), subs: dirs }; }
-  if (t === 'bank') { const keep = BANK; BANK = k; const items = ALL.filter(usable); BANK = keep; return { title: k === 'any' ? '任何銀聯卡' : `${k}的卡`, icon: 'card', items, subs: dirs }; }
+  if (t === 'bank') return { title: k === 'any' ? '任何銀聯卡' : `${k}的卡`, icon: 'card', items: forBank(k), subs: dirs };
+  if (t === 'card') { const c = CLIST.find(x => x.id === k); return c ? { title: c.n, icon: 'card', items: forCard(c), subs: dirs } : null; }
   return null;
 }
 function listHTML(key) {
@@ -2079,23 +2112,25 @@ function remindHTML(x) {
 }
 function renderDue() { // on the home page: saved offers in their last week
   const l = Object.keys(FAV).map(itemOf).filter(x => x && leftOf(x) <= SOON).sort((a, b) => leftOf(a) - leftOf(b)), el = $('#hdue'); if (!el) return;
-  el.innerHTML = l.length ? `<button type="button" data-tab="fav">${ic('bookmark', 17, 2.2)}<span><b>你收藏的 ${l.length} 項快結束</b><small>${esc(l.slice(0, 3).map(nameOfItem).join('、'))}${l.length > 3 ? '…' : ''}</small></span><em>${soonText(leftOf(l[0]))}</em>${ic('chevron-right', 16, 2.6)}</button>` : '';
+  el.innerHTML = l.length ? `<button type="button" data-open="mine">${ic('bookmark', 17, 2.2)}<span><b>你收藏的 ${l.length} 項快結束</b><small>${esc(l.slice(0, 3).map(nameOfItem).join('、'))}${l.length > 3 ? '…' : ''}</small></span><em>${soonText(leftOf(l[0]))}</em>${ic('chevron-right', 16, 2.6)}</button>` : '';
 }
 function toggleFav(k, name) {
   if (FAV[k]) delete FAV[k]; else FAV[k] = { n: name, at: TODAY };
   try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (e) {}
   toast('bookmark', FAV[k] ? '已收藏，快結束時首頁會提示' : '已移除收藏');
 }
-function renderFavs() {
+// 我的: opened from the top right of the home page; the cards you hold, what you saved, and the rest
+function mineHTML() {
   const keys = Object.keys(FAV), live = [], gone = [];
   keys.forEach(k => { const x = itemOf(k); x ? live.push(x) : gone.push(k); });
   const up = DATA ? fmt(DATA.updated) : '', row = (attr, t, m) => `<button class="row" type="button" ${attr}><span class="rt"><span class="tt">${t}</span>${m ? `<span class="mt">${m}</span>` : ''}</span>${ic('chevron-right', 16, 2.6, 'dis0')}</button>`;
-  $('#favs').innerHTML = `<header class="th"><h1>我的<em lang="en">Mine</em></h1></header>
-<div class="card">${row('data-open="cards"', '我的銀行', BANK === 'any' ? '其他銀行' : BANK ? esc(BANK) : '未選，現在全部都看')}</div>
+  return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>我的</b><i class="pgsp"></i></div><div class="pgs" id="favs">
+${myN() ? `<h2 class="tsub mt0">我的卡</h2><div class="cdrow mw">${CLIST.filter(isMine).map(c => `<button type="button" data-open="c:${esc(c.id)}">${artOf(c)}<b>${esc(c.n)}</b></button>`).join('')}${MY.b.map(b => `<button type="button" data-open="cards">${artOf({ lv: '', kind: '信用卡' })}<b>${esc(bankName(b))}</b><small>未選哪張</small></button>`).join('')}<button class="mwa" type="button" data-open="cards"><i>${ic('credit-card', 22, 2)}</i><b>更改</b></button></div>`
+    : `<button class="card mwe" type="button" data-open="cards"><span class="mfan" aria-hidden="true"><i class="ca ca-pt"></i><i class="ca ca-au"></i><i class="ca ca-di"></i></span><span><b>選你有的卡</b><small>只看用得到的優惠，不用輸入卡號</small></span>${ic('chevron-right', 16, 2.6)}</button>`}
 <h2 class="tsub">收藏<small>只存在這部手機</small></h2>${live.sort((a, b) => leftOf(a) - leftOf(b)).map(x => `<div class="fv">${cardHTML(x)}${remindHTML(x)}</div>`).join('')}
 ${keys.length ? '' : `<div class="card fnone">${ic('bookmark', 20, 2)}<p>看到喜歡的優惠，按右上角的書籤就會存到這裡，快結束時提醒你。</p></div>`}
 ${gone.length ? `<h2 class="tsub">已結束或已下架</h2><div class="card">${gone.map(k => `<div class="row gone"><span class="rt"><span class="tt">${esc(FAV[k].n)}</span></span><button type="button" data-unfav="${esc(k)}">移除</button></div>`).join('')}</div>` : ''}
-<h2 class="tsub">其他</h2><div class="card">${row('data-act="about"', '關於本網站', `個人整理，非官方網站${up ? ` · 資料更新至 ${up}` : ''}`)}${row('data-act="tour"', '使用教學', '')}${standalone ? '' : row('data-act="install"', '加到主畫面', '')}</div>`;
+<h2 class="tsub">其他</h2><div class="card">${row('data-act="about"', '關於本網站', `個人整理，非官方網站${up ? ` · 資料更新至 ${up}` : ''}`)}${row('data-act="tour"', '使用教學', '')}${standalone ? '' : row('data-act="install"', '加到主畫面', '')}</div></div>`;
 }
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function openInstall() {
@@ -2104,9 +2139,9 @@ function openInstall() {
 }
 
 /* ---------- tabs ---------- */
-const TABS = [['home', '首頁', 'house'], ['all', '優惠', 'ticket'], ['card', '信用卡', 'credit-card'], ['map', '地圖', 'map'], ['fav', '我的', 'user']];
-const TABEL = { home: 'home', all: 'alls', card: 'cardp', fav: 'favs' }; // the map has no page of its own: it is what lies under the others
-function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderTop(); renderFeed(); } else if (TAB === 'fav') renderFavs(); else if (TAB === 'all') renderAll(); else if (TAB === 'card') renderCards(); if (pageKey) openPage(pageKey, false); }
+const TABS = [['home', '首頁', 'house'], ['all', '優惠', 'ticket'], ['card', '信用卡', 'credit-card'], ['map', '地圖', 'map']];
+const TABEL = { home: 'home', all: 'alls', card: 'cardp' }; // the map has no page of its own: it is what lies under the others
+function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderTop(); renderFeed(); } else if (TAB === 'all') renderAll(); else if (TAB === 'card') renderCards(); if (pageKey) openPage(pageKey, false); }
 // only the top layer can be reached: a page covers everything, the side window everything but a page
 function veil() {
   const pg = $('#page'), page = !!pg && !pg.hidden, box = !dlg.hidden, over = page || sideOn || box, set = (i, v) => { const e = document.getElementById(i); if (e) e.inert = v; };
@@ -2147,15 +2182,15 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button[data-tab]');
   if (t && searching && t.dataset.tab !== TAB && history.state && history.state.hs && !history.state.pg) { afterPop = () => setTab(t.dataset.tab); leaveSearch(); return; }
   if (t) { closePage(false, () => { if (t.dataset.tab === TAB && TABEL[TAB]) { if (searching) leaveSearch(); else $('#' + TABEL[TAB]).scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); } else setTab(t.dataset.tab); }); return; }
-  const b = e.target.closest('[data-jump],[data-expand],[data-near],[data-bank],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-ck],[data-gs],[data-cb]');
+  const b = e.target.closest('[data-jump],[data-expand],[data-near],[data-mb],[data-mc],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-ck],[data-gs],[data-cb]');
   if (!b) { if (dropOpen && !e.target.closest('#hbar')) { dropOpen = ''; $('#hbar').innerHTML = barHTML(); } return; }
   const d = b.dataset;
   if (d.open) { openPage(d.open); return; }
   if (d.jump) { if (b.id === 'htip') hideTip(); jump(d.jump); return; }
   if (d.expand) { EXP.add(d.expand); const s = $('#sc-' + d.expand), n = s.querySelectorAll('.mc').length; renderSecs(); const f = $('#sc-' + d.expand).querySelectorAll('.mc')[n]; if (f) f.focus({ preventScroll: true }); return; }
-  if (d.bank !== undefined) {
-    const go = () => { const was = BANK; setBank(d.bank); if (TAB !== 'home') setTab('home'); if (was !== BANK) $('#home').scrollTo({ top: 0 }); };
-    if ($('#page').hidden) go(); else closePage(false, go);
+  if (d.mc || d.mb !== undefined) { // a card or a bank ticked; the page is drawn again and the finger's place kept
+    if (d.mc) pickCard(d.mc); else if (d.mb) pickBank(d.mb); else { MY = { b: [], c: [] }; saveMine(); }
+    openPage(pageKey, false); const el = $(d.mc ? `#page [data-mc="${d.mc}"]` : d.mb ? `#page [data-mb="${d.mb}"]` : '#page [data-pg=back]'); if (el) el.focus({ preventScroll: true });
     return;
   }
   if (d.lsub !== undefined) { Object.assign(LS[pageKey], { sub: d.lsub, n: 30 }); relist(true); return; }
@@ -2169,10 +2204,11 @@ document.addEventListener('click', e => {
     renderCards(); $(`#cardp [data-gs="${GS}"]`).focus({ preventScroll: true }); return;
   }
   if (d.cb) { const p = $('#cardp'); p.scrollTo({ top: $('#cb-' + d.cb).offsetTop - $('#cardp .lsub').offsetHeight, behavior: REDUCED ? 'auto' : 'smooth' }); return; }
-  if (d.unfav) { delete FAV[d.unfav]; try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (er) {} renderFavs(); return; }
+  if (d.unfav) { delete FAV[d.unfav]; try { localStorage.setItem(FAV_KEY, JSON.stringify(FAV)); } catch (er) {} openPage(pageKey, false); renderDue(); return; }
   if (d.pg) {
     const x = itemOf(pageKey), o = x && head(x);
     if (d.pg === 'back') closePage();
+    else if (d.pg === 'done') closePage(false, () => { setTab('home'); $('#home').scrollTo({ top: 0 }); });
     else if (d.pg === 'fav' && x) { toggleFav(pageKey, nameOfItem(x)); b.setAttribute('aria-pressed', String(isFav(pageKey))); b.classList.toggle('pop', isFav(pageKey)); }
     else if (d.pg === 'map' && o) {
       const p = spotOf(o);

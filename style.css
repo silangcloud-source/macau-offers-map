@@ -1008,3 +1008,38 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 .kg-o h2{font-size:18px}
 .cdrow button>b em{margin-left:5px;font-style:normal;color:#C8461F}
 @media (max-width:340px){.kg-s button{font-size:13px}.kg-s .c3d{width:34px;height:34px}.kg{gap:10px}}
+
+/* 我的卡 */
+.thc{display:flex;align-items:center;justify-content:space-between}
+.thc .nearb{height:36px;border-radius:18px;padding:0 14px 0 11px;font-size:15px}
+.pgbar .pgtx{width:auto;min-width:44px;padding:0 10px;font-size:15px;font-weight:600}
+.fold em.on,.crow em.on{font-weight:700;color:#B93F1A}
+.myk .crow{gap:13px;min-height:58px}
+.myk .crow+.crow{box-shadow:inset 0 .5px 0 #E2E0DA}
+.myk .crows{border-top:.5px solid #E2E0DA}
+.tk{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:13px;box-shadow:inset 0 0 0 1.5px #C9C6BF;color:transparent}
+.crow .tk .ic{color:inherit}
+[aria-checked=true]>.tk{background:#C8461F;box-shadow:none;color:#fff}
+.mbar{flex:none;display:flex;align-items:center;gap:14px;padding:10px 16px calc(10px + var(--sb));background:#fff;box-shadow:0 -.5px 0 #E2E0DA}
+.mbar button{flex:1;height:50px;border-radius:14px;background:#C8461F;font-size:16.5px;font-weight:700;color:#fff}
+.mbar button:active{opacity:.8}
+.mfan{flex:none;display:flex;align-items:center}
+.mfan .ca{--w:44px;box-shadow:0 0 0 1.5px #fff,0 2px 6px rgba(0,0,0,.25)}
+.mfan .ca+.ca{margin-left:-26px}
+.act.have[aria-pressed=true]{color:#1D1D1F}
+.okc{display:flex;align-items:center;gap:4px;margin-top:2px;font-weight:600;color:#0B6E63}
+.kg-n{margin:0;padding:4px 16px 16px;font-size:16px;line-height:1.5;color:#3A3A3C}
+.kg-r{border-top:8px solid #F4F4F2}
+.mt0{margin-top:4px}
+.mw{padding-bottom:10px}
+.mw .ca,.mwa i{--w:124px}
+.mw button{flex-basis:124px}
+.mwa i{display:grid;place-items:center;width:124px;aspect-ratio:1.586;margin-bottom:9px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px #DDDAD3;color:#C8461F}
+#favs>.mwe{display:flex;align-items:center;gap:14px;width:calc(100% - 24px);padding:16px 14px;text-align:left}
+.mwe>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.mwe b{font-size:17px;font-weight:700}
+.mwe small{font-size:14px;color:#5C5C60}
+.mwe>.ic{flex:none;color:#B4B4B8}
+#favs{padding-top:14px}
+#favs>.tsub{margin:18px auto 6px;padding:0 16px;background:none;font-size:14px;font-weight:600}
+#favs>.tsub:first-child{margin-top:2px}
