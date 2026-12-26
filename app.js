@@ -1808,6 +1808,7 @@ const VOICE = {
 const onQr = () => ALL.some(o => anyShop(o) && usable(o) && onToday(o));
 for (const t of ['pointerdown', 'wheel', 'touchmove', 'keydown']) document.addEventListener(t, e => { VO.touch = Date.now(); if (!(e.target.closest && e.target.closest('#vtip'))) hush(); }, { passive: true, capture: true });
 setInterval(() => {
+  if (!$('#page')) return; // the data is still on its way
   const k = $('#page').hidden ? TAB : 'page', t = $('#vtip');
   if (k !== VO.k) { hush(); VO.k = k; VO.at = Date.now(); return; }
   const v = VOICE[k]; if (!v || (t && !t.hidden) || (VO.n[k] || 0) >= 2 || !ALL.length) return;
