@@ -77,7 +77,11 @@ const usable = o => { const m = mine(); return !m.size || (o.el === 'any' ? !o.b
 const ownOnly = o => o.el !== 'any' && mine().has(o.org) && (o.org !== '中銀' || !!o.cd) && usable(o); // for holders of your card, and few others would find it
 let PICKN = 0; // how many 精選 cards are live; between two batches of offers there may be none, and then everything shows
 // recommended (tools/rank.py): an everyday thing with a saving worth the trouble, or a really big saving
-const isRec = o => o.rc === 2 || (!!o.sc && o.rc > 0), isPick = o => isRec(o) || PICKN < 8;
+const isRec = o => o.rc === 2 || (!!o.sc && o.rc > 0), isPick = o => isRec(o) || PICKN < 8 || (LEAN && o.rk >= OKRK);
+// Most offers end together, on 31 December. Until the new ones are out few are live: then everything worth having (rank 45 and up) is shown, not
+// only the recommended, and an offer that was not chosen for a situation in the crowded weeks gets the one it belongs to.
+let LEAN = false; const OKRK = 45;
+const autoScene = o => o.sc || o.all || o.rk < OKRK || o.ki === 'campaign' ? o.sc : o.x.length ? 'go' : o.cat === '美食' ? (o.ki === 'resort' ? 'meal' : 'eat') : o.cat === '娛樂' ? 'fun' : 'buy';
 const onMap = o => usable(o) && (isPick(o) || ownOnly(o)); // what the map shows unless asked for everything
 let BATCH = ''; // the end date most offers share: rows leave it out and one line says it instead
 const LISTS = {
@@ -132,6 +136,8 @@ async function boot() {
       o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : o.k === 'free' ? '不限付款方式' : '銀行優惠',
       o.mg || '', ...(o.x || []), ...PORTS.filter(r => r.o === o.id).flatMap(r => [r.p, r.n, r.b, r.w, '口岸 過關']), o.x && o.x.length ? `澳門以外 境外 外地 ${o.g} ${o.x.includes('內地') ? '中國內地 大陸 國內' : ''} ${/韓國/.test(o.n + o.b) ? '首爾 釜山' : /日本|成田/.test(o.n + o.b) ? '東京 大阪' : /泰國/.test(o.n + o.b) ? '曼谷' : ''}` : ''].join(' ')),
   }));
+  LEAN = ALL.length > 0 && ALL.length < 90;
+  if (LEAN) ALL.forEach(o => { o.sc = autoScene(o); });
   PICKN = bundle(ALL.filter(isRec)).length;
   PL = (DATA.places || []).map(([x, y, p, name, lab], i) => ({ i, ll: [x, y], p, name, lab: lab || name }));
   ALL.forEach(o => BY_ID[o.id] = o); LIKED = liked();
@@ -290,7 +296,7 @@ function openShared() {
   const id = Q.get('o'), port = Q.get('go') === 'port'; if (!id && !port) return;
   const code = /^g-/.test(id) && ALL.find(o => o.gs === id), o = code || BY_ID[id];
   try { history.replaceState(history.state, '', location.pathname + location.hash); } catch (e) {}
-  if (port) { openPage('p:port'); return; }
+  if (port) { if (portsOn().length) openPage('p:port'); else { PART = 'go'; renderHome(); toast('calendar-x', '口岸的優惠已到期，新的整理好就會放上來。'); } return; }
   if (!o) { toast('calendar-x', '這項優惠已經結束，看看現在有的。'); return; }
   openPage((code || Q.get('g')) && o.mg ? mgKey(o) : 'o:' + o.id);
 }
@@ -652,6 +658,10 @@ function framePlaces(l) {
   const xs = l.map(i => PL[i].ll[0]), ys = l.map(i => PL[i].ll[1]);
   autoUntil = performance.now() + (REDUCED ? 100 : 1000);
   map.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: pads(), maxZoom: 15.4, linear: true, duration: REDUCED ? 0 : 750, essential: true });
+}
+function tellOf(i, o) {
+  selectPlace(i); const at = railL.findIndex(x => (x.members || [x]).includes(o)); if (at < 1) return;
+  railI = at; markRail(); const c = rail.children[at]; rail.scrollLeft = c.offsetLeft + c.offsetWidth / 2 - rail.clientWidth / 2;
 }
 function tapDot(i) { // a shop with one offer: its card slides to the middle; a place with several: the cards become that place's
   if (S.place === i) return;
@@ -1576,7 +1586,7 @@ function initSide() {
 }
 const allIn = k => bundle(ALL.filter(o => o.sc === k && usable(o))).sort(byWorth);
 // a situation lists what is recommended; with fewer than three of those (few offers live, or few for your card) the next best make it three
-const picksIn = k => { const l = allIn(k), r = l.filter(x => isRec(head(x))); return r.length >= 3 || k === 'day' ? r : [...r, ...l.filter(x => !r.includes(x) && head(x).rk >= 45).slice(0, 3 - r.length)]; };
+const picksIn = k => { const l = allIn(k), r = l.filter(x => isRec(head(x))); if (LEAN && k !== 'day') return l.filter(x => head(x).rk >= OKRK); return r.length >= 3 || k === 'day' ? r : [...r, ...l.filter(x => !r.includes(x) && head(x).rk >= 45).slice(0, 3 - r.length)]; };
 const itemOf = key => {
   if (key.startsWith('r:')) return BY_ID[key.slice(2).split('|')[0]]; // a shop near a port: its offer
   if (key.startsWith('g:')) { const m = ALL.filter(o => o.mg && mgKey(o) === key); return m.length > 1 ? { members: m, mg: m[0].mg, key } : m[0]; }
@@ -1645,10 +1655,15 @@ function homeShell() {
 // The page opens on a real photo of a place, carrying the best offer you can use there today. The names are picked by eye (good pictures
 // of that very shop or venue only); the offer, its figure and its terms come from the data, so a photo leaves by itself when nothing is left there.
 const HEROES = ['上葡京', '倫敦人美食園', '新濠鋒', '水舞間', '澳門美高梅', '金光飛航']; // those with a recommended offer show
-const heroItem = k => PHOTOS[k] && arrange(ALL.filter(o => isPick(o) && (o.sj === k || o.v === k) && o.t && !WEAK.test(o.t) && usable(o)).sort(byValue))[0];
+const heroItem = k => {
+  if (!PHOTOS[k]) return null;
+  const L = ALL.filter(o => isPick(o) && o.t && !WEAK.test(o.t) && usable(o)).sort(byValue), own = L.filter(o => o.sj === k || o.v === k);
+  return arrange(own.length ? own : L.filter(o => o.ki === 'resort' && o.k === 'up' && [...o.resorts, ...o.addr].some(a => a.includes(k))))[0]; // an offer at every restaurant of the group counts for each of its hotels
+};
 const heroText = o => { // the clause that says what the figure on the photo is for
   const n = (o.t.match(/[\d.]+/) || [''])[0], l = o.b.split('；');
-  return l.find(p => n && p.replace(/,/g, '').includes(n)) || l[0];
+  const has = p => n && p.replace(/,/g, '').includes(n), t = l.find(has) || l[0];
+  return t.length > 30 ? t.split('，').find(has) || t : t; // two lines on the photo: of a long clause, the part with the figure
 };
 let heroSig = null, heroN = 0;
 /* The banner moves on every 5 seconds, once round, and then rests on the first picture. It waits for 8 seconds after any touch and while
@@ -1682,14 +1697,16 @@ function heroStep() {
   tr.scrollTo({ left: (i + 1) * w, behavior: 'smooth' });
 }
 function renderHero() {
-  const el = $('#hero'), A = HEROES.map(k => [k, heroItem(k)]).filter(([, x]) => x), n = dayN(TODAY) * 2, L = A.length > 2 ? [A[n % A.length], A[(n + 1) % A.length]] : A, sig = L.map(([k, x]) => k + hcKey(x)).join() + CLIST.length;
+  const el = $('#hero'), A = HEROES.map(k => [k, heroItem(k)]).filter(([, x]) => x), n = dayN(TODAY) * 2, L = A.length > 2 ? [A[n % A.length], A[(n + 1) % A.length]] : A, qr = L.length < 2 ? ALL.find(o => anyShop(o) && usable(o)) : null, sig = L.map(([k, x]) => k + hcKey(x)).join() + (qr ? qr.id : '') + CLIST.length;
   if (sig === heroSig) return;
-  heroSig = sig; el.classList.toggle('none', !L.length);
+  heroSig = sig; el.classList.toggle('none', !L.length && !qr);
   const slides = L.map(([k, x], i) => {
     const o = head(x), name = nameOfItem(x);
-    return `<button class="hero-s" type="button" data-open="${esc(hcKey(x))}" aria-label="${esc(`${name}，${o.t}，${o.b}`)}"><img src="${esc(PHOTOS[k].hero || PHOTOS[k].src)}" alt="" decoding="async" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} onload="this.className='on'">
+    return `<button class="hero-s${o.t.length > 6 ? ' lg' : ''}" type="button" data-open="${esc(hcKey(x))}" aria-label="${esc(`${name}，${o.t}，${o.b}`)}"><img src="${esc(PHOTOS[k].hero || PHOTOS[k].src)}" alt="" decoding="async" ${i ? 'loading="lazy"' : 'fetchpriority="high"'} onload="this.className='on'">
 <span class="hs-c"><span class="hs-l"><small>${esc([name.includes(k) ? spotText(x) : k, plainPay(o) ? '' : o.pt].filter(Boolean).join(' · '))}</small><b>${esc(name)}</b><em>${esc(heroText(o))}</em></span>${dealOf(o)}</span></button>`;
   });
+  if (qr) slides.push(`<button class="hero-s hero-q" type="button" data-open="${esc(hcKey(qr))}" aria-label="${esc(`${qr.n}，${qr.t}，${qr.b}`)}"><img src="img/hero/qr.webp" alt="" decoding="async" ${slides.length ? 'loading="lazy"' : 'fetchpriority="high"'} onload="this.className='on'">
+<span class="hs-c"><span class="hs-l"><small>收銀聯二維碼的店都可以</small><b>${esc(qr.n)}</b><em>${esc([(qr.b.match(/逢[^，]+/) || [''])[0], (qr.b.match(/滿MOP[\d,]+/) || ['付款'])[0] + '就有得減'].filter(Boolean).join('，'))}</em></span>${dealOf(qr)}</span></button>`);
   if (slides.length && CLIST.length) slides.splice(1, 0, `<button class="hero-s hero-c" type="button" data-tab="card"><span class="hc-a" aria-hidden="true"><i class="ca ca-au"></i><i class="ca ca-pt"></i><i class="ca ca-di"></i></span>
 <span class="hs-c"><span class="hs-l"><small>${uniq(CLIST.map(c => c.bank)).length} 間銀行，${credits().length} 張信用卡</small><b>這一餐，用哪張卡？</b><em>食飯、出行、過關、外遊，按場景看</em></span></span></button>`);
   heroN = slides.length;
@@ -1709,7 +1726,7 @@ function tintBar() {
 /* A small bubble now and then, on the icon it is about: mealtimes, holidays, weekends. It has room of its own above the icons, so it covers nothing;
    it leaves after a few seconds or at the first touch, comes at most twice a visit, and says the same thing once a day. */
 const TIP_KEY = 'mm-tip', HOLIDAYS = [ // from, to, words; the lunar and Easter ones are written out by year
-  ['12-10', '12-24', '準備過聖誕？睇睇北上優惠'], ['12-25', '12-26', '聖誕去邊玩？睇睇北上優惠'], ['12-27', '12-31', '元旦去邊玩？睇睇北上優惠'], ['04-26', '05-03', '五一去邊玩？'], ['07-10', '08-25', '暑假去邊玩？'], ['09-27', '10-05', '國慶去邊玩？'],
+  ['12-10', '12-24', '準備過聖誕？睇睇北上優惠'], ['12-25', '12-26', '聖誕去邊玩？睇睇北上優惠'], ['12-27', '12-31', '元旦去邊玩？睇睇北上優惠'], ['01-01', '01-03', '新年去邊玩？睇睇北上優惠'], ['04-26', '05-03', '五一去邊玩？'], ['07-10', '08-25', '暑假去邊玩？'], ['09-27', '10-05', '國慶去邊玩？'],
   ['2027-01-20', '2027-02-05', '準備過年？睇睇北上優惠'], ['2027-03-22', '2027-03-29', '復活節去邊玩？'], ['2028-01-10', '2028-01-25', '準備過年？睇睇北上優惠'], ['2028-04-10', '2028-04-17', '復活節去邊玩？']];
 const REUNION = [['2027-01-16', '2027-02-05'], ['2028-01-05', '2028-01-25']];
 function tips() {
@@ -1740,12 +1757,100 @@ setInterval(() => {
   showTip();
 }, 700);
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#htip')) hideTip(); }, { passive: true, capture: true });
+/* The other screens have a voice too, one each, and every one leads somewhere: 信用卡 asks about the situation of the hour and opens it; on 地圖 a shop
+   calls out its own offer and a tap goes there; an offer's page says once what the bookmark is for. Same manners as on the home page: only when
+   nothing has been touched for a while, in a free spot, gone after a few seconds or at the first touch, the same words once a day.
+   The page about a lost card stays silent. */
+const VO = { k: '', n: {}, at: Date.now(), touch: 0, off: 0, go: null };
+function hush() { const t = $('#vtip'); clearTimeout(VO.off); if (!t || t.hidden) return; VO.at = Date.now(); VO.go = null; t.hidden = true; }
+function sayAt(x, y, words, go, below) { // x, y: the point the bubble belongs to
+  let t = $('#vtip');
+  if (!t) { t = document.createElement('button'); t.id = 'vtip'; t.type = 'button'; t.tabIndex = -1; t.setAttribute('aria-hidden', 'true'); document.body.append(t); t.addEventListener('click', () => { const g = VO.go; hush(); if (g) g(); }); }
+  t.textContent = words; t.classList.toggle('dn', !!below); t.hidden = false;
+  const w = t.offsetWidth, l = Math.max(10, Math.min(innerWidth - w - 10, x - w / 2));
+  t.style.left = l + 'px'; t.style.top = (below ? y + 7 : y - t.offsetHeight - 7) + 'px'; t.style.setProperty('--tx', x - l + 'px');
+  VO.go = go; VO.off = setTimeout(hush, 6000); return true;
+}
+const saidToday = () => { try { const v = JSON.parse(localStorage.getItem(TIP_KEY) || '{}'); return v && v.d === TODAY ? v.l : []; } catch (e) { return []; } };
+const noteSaid = w => { try { localStorage.setItem(TIP_KEY, JSON.stringify({ d: TODAY, l: [...saidToday(), w] })); } catch (e) {} };
+const FAVTIP = 'mm-tipfav';
+const VOICE = {
+  card: { wait: 5000, say() {
+    if ($('#cardp').scrollTop > 10) return false;
+    const h = hourNow(), said = saidToday(), L = [(h >= 11 && h < 14) || (h >= 17 && h < 21) ? ['eat', '呢餐用邊張？'] : null, onQr() ? ['scan', '今日掃碼有得減'] : null, holiday() ? ['trip', '去玩用邊張？'] : null, ['buy', '去超市用邊張？'], DOW === 0 || DOW >= 5 ? ['north', '北上用邊張？'] : ['ride', '搭車用邊張？']];
+    const it = L.find(x => x && x[0] !== GS && !said.includes(x[1]) && $(`#cardp [data-gs="${x[0]}"]`)); if (!it) return null;
+    const r = $(`#cardp [data-gs="${it[0]}"]`).getBoundingClientRect(); noteSaid(it[1]);
+    return sayAt(r.left + r.width / 2, r.top + 9, it[1], () => { GS = it[0]; renderCards(); });
+  } },
+  map: { wait: 6000, say() {
+    if (!map || !map.getSource('pl') || map.isMoving() || detent !== 'peek' || S.place !== null || S.q.trim()) return false;
+    const said = saidToday(), ui = ['#top', '#attr', '#tolist', '#strip'].map(q => $(q)).filter(Boolean).map(e => e.getBoundingClientRect()).filter(r => r.width).concat(shown.map(m => m.num.getBoundingClientRect()));
+    const L = ALL.filter(o => o.pl.length && !o.x.length && o.t && !WEAK.test(o.t) && !hlNow.some(i => o.pl.includes(i)) && onToday(o) && passF(o) && passCat(o) && usable(o)).sort(byValue).slice(0, 24), n = L.length, from = dayN(TODAY) * 3 + (VO.n.map || 0) * 5;
+    for (let j = 0; j < n; j++) {
+      const o = L[(from + j) % n], name = shortName(o.sj || o.n), words = `${name} ${o.t}`; if (name.length > 9 || said.includes(words)) continue;
+      const w = words.length * 13 + 22, free = (x, y, self) => x - w / 2 > 8 && x + w / 2 < innerWidth - 8 && !ui.some(u => u !== self && x - w / 2 < u.right + 4 && x + w / 2 > u.left - 4 && y - 36 < u.bottom + 1 && y > u.top - 2);
+      const bg = shown.findIndex(m => o.ar.includes(m.name) || o.d.includes(m.full));
+      if (bg >= 0) { const r = ui[ui.length - shown.length + bg], x = r.left + r.width / 2; if (!r.width || !free(x, r.top, r)) continue; noteSaid(words); return sayAt(x, r.top + 3, words, () => tellOf(o.pl[0], o)); }
+      const i = o.pl.find(k => { const q = map.project(PL[k].ll); return free(q.x, q.y - 13); });
+      if (i === undefined) continue;
+      const q = map.project(PL[i].ll); noteSaid(words); return sayAt(q.x, q.y - 13, words, () => tellOf(i, o));
+    }
+    return false;
+  } },
+  page: { wait: 3000, say() {
+    let done = true; try { done = !!localStorage.getItem(FAVTIP); } catch (e) {}
+    const b = $('#page [data-pg=fav]'); if (done || Object.keys(FAV).length || !b) return done ? null : false;
+    const r = b.getBoundingClientRect(), h = $('#page h1'), g = document.createRange(); if (h) { g.selectNodeContents(h); const q = g.getBoundingClientRect(); if (q.right > innerWidth - 196 && q.top < r.bottom + 28 && q.bottom > r.bottom) return null; }
+    try { localStorage.setItem(FAVTIP, '1'); } catch (e) {}
+    return sayAt(r.left + r.width / 2, r.bottom - 4, '撳一下收藏，到期前提你', () => { const f = $('#page [data-pg=fav]'); if (f) f.click(); }, true);
+  } },
+};
+const onQr = () => ALL.some(o => anyShop(o) && usable(o) && onToday(o));
+for (const t of ['pointerdown', 'wheel', 'touchmove', 'keydown']) document.addEventListener(t, e => { VO.touch = Date.now(); if (!(e.target.closest && e.target.closest('#vtip'))) hush(); }, { passive: true, capture: true });
+setInterval(() => {
+  const k = $('#page').hidden ? TAB : 'page', t = $('#vtip');
+  if (k !== VO.k) { hush(); VO.k = k; VO.at = Date.now(); return; }
+  const v = VOICE[k]; if (!v || (t && !t.hidden) || (VO.n[k] || 0) >= 2 || !ALL.length) return;
+  if (document.hidden || searching || sideOn || !dlg.hidden || !tour.hidden) { VO.at = Date.now(); return; }
+  if (Date.now() - VO.at < (VO.n[k] ? 25000 : v.wait) || Date.now() - VO.touch < 3000) return;
+  const ok = v.say(); if (ok === null) VO.n[k] = 9; else if (ok) VO.n[k] = (VO.n[k] || 0) + 1; else VO.at = Date.now() - v.wait + 2500; // no room just now: look again shortly
+}, 700);
+
+/* 幫我揀, on the offers tab: for someone who cannot decide. It runs through a few names and stops at one offer that works today, with the visitor's
+   own cards; the better ones come up more often, and none comes twice until all have had a turn. */
+let PK = '', PKD = [], pkBusy = 0;
+const pkMeal = () => { const h = hourNow(); return h >= 10 && h < 14 ? '午飯食咩好？' : h >= 17 && h < 22 ? '晚飯食咩好？' : ''; };
+const pkFit = (ks, meal) => ks.flatMap(picksIn).filter(x => { const o = head(x); return onToday(o) && !o.all && !o.web && !o.x.length && o.t && !WEAK.test(o.t) && !(meal && /餅店|餅屋|餅家|手信|雪糕|甜品/.test(o.n)); });
+function pkSet() { // [the question, what it draws from]: a meal at meal times, unless the visitor's cards leave fewer than three to choose from
+  const q = pkMeal(), l = q ? pkFit(['eat', 'meal'], true) : []; return l.length > 2 ? [q, l] : ['今日去邊好？', pkFit(['fun', 'buy', 'eat', 'meal'])];
+}
+function pickHTML() {
+  const [q, L] = pkSet(); if (L.length < 3) return '';
+  const x = PK && L.find(v => hcKey(v) === PK);
+  return `<section class="pk"><div class="pk-h"><b>${q}</b><button type="button" data-pk>${x ? '再揀' : '幫我揀'}</button></div><div class="pk-o" aria-live="polite">${x ? `<div class="hcards">${cardHTML(x)}</div>` : ''}</div></section>`;
+}
+async function doPick() {
+  if (pkBusy) return; const L = pkSet()[1]; if (!L.length) return;
+  pkBusy = 1; let P = L.filter(x => !PKD.includes(hcKey(x))); if (!P.length) { PKD = PK ? [PK] : []; P = L.filter(x => hcKey(x) !== PK); }
+  const W = P.map(x => Math.max(4, worth(x) - 45)); let r = Math.random() * W.reduce((a, b) => a + b, 0), i = 0; while (i < P.length - 1 && (r -= W[i]) > 0) i++;
+  const x = P[i], names = L.map(nameOfItem).filter(n => n !== nameOfItem(x)).sort(() => Math.random() - .5), out = () => $('.pk-o'), b = $('[data-pk]');
+  if (!CALM && out()) {
+    b.classList.add('on'); out().setAttribute('aria-live', 'off'); out().innerHTML = '<div class="pk-r"><b></b></div>';
+    for (let j = 0, d = 60; j < 9 && out(); j++, d *= 1.22) { const e = out().querySelector('.pk-r b'); if (!e) break; e.textContent = names[j % names.length]; e.classList.remove('t'); void e.offsetWidth; e.classList.add('t'); await new Promise(f => setTimeout(f, d)); }
+  }
+  PK = hcKey(x); PKD.push(PK); pkBusy = 0; const s = $('.pk'); if (!s) return;
+  s.outerHTML = pickHTML(); if (!CALM) { $('.pk-o').classList.add('pop'); if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {} }
+  $('[data-pk]').focus({ preventScroll: true });
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-pk]')) doPick(); });
+
 // 今日用得著: what runs today first, then one offer from each part of the week, a different one every day
 function todayItems() {
   const n = dayN(TODAY), day = picksIn('day'), run = day.filter(x => onToday(head(x))), off = day.filter(x => !onToday(head(x))), shown = new Set(shownKeys());
   const turn = k => { if (k === PART) return null; const l = picksIn(k).filter(x => onToday(head(x))).sort((a, b) => worth(b) - worth(a)).slice(0, 7); return l.length ? l[n % l.length] : null; };
   const weekend = DOW === 0 || DOW >= 5;
-  return [...run, ...uniq([turn('eat'), turn(weekend ? 'fun' : 'buy'), turn('go'), turn(weekend ? 'buy' : 'fun')]), ...off].filter(x => !shown.has(hcKey(x))).slice(0, 4); // never the same row twice on one page
+  const big = LEAN ? arrange(ALL.filter(o => o.rc === 2 && !o.sc && usable(o))) : [];
+  return [...run, ...big, ...uniq([turn('eat'), turn(weekend ? 'fun' : 'buy'), turn('go'), turn(weekend ? 'buy' : 'fun')]), ...off].filter(x => !shown.has(hcKey(x))).slice(0, 4); // never the same row twice on one page
 }
 // The icons choose what is listed under them, one situation at a time. It opens on the one that suits the hour: 過關 at weekends, on public holidays
 // and the evening before; on other days meals at mealtimes, trips before a holiday, otherwise daily needs.
@@ -1788,8 +1893,7 @@ function restHTML() { // everything under the open scene
   const placed = new Set([...SCENES.map(s => s[0]), 'day'].flatMap(picksIn).flatMap(x => (x.members || [x]).map(o => o.id)));
   const today = todayItems(), own = arrange(ALL.filter(o => ownOnly(o) && !placed.has(o.id)).sort(byValue));
   const rest = PICKN < 8 ? arrange(ALL.filter(o => !placed.has(o.id) && usable(o) && !ownOnly(o)).sort(byValue)) : []; // between two batches of offers
-  const thin = ALL.length > 0 && ALL.length < 90; // most offers end together: until the new ones are out, say that more is coming
-  return (thin ? `<p class="hthin">${TODAY.slice(5) < '02-15' ? '新一年' : '新一批'}的優惠陸續公布，每週更新。</p>` : '') + (today.length ? partHTML('today', `${catImg('cash', 26)}今日用得著<em><span lang="en">Today</span></em>`, today, 4, newBtn()) : '')
+  return (LEAN ? `<p class="hthin">${TODAY.slice(5) < '02-15' ? '新一年' : '新一批'}的優惠陸續公布，每週更新。</p>` : '') + (today.length ? partHTML('today', `${catImg('cash', 26)}今日用得著<em><span lang="en">Today</span></em>`, today, 4, newBtn()) : '')
     + (own.length ? partHTML('own', `${catImg('jewel', 26)}你的卡專屬<em><span lang="en">For you</span></em>`, own, 3) : '')
     + (rest.length ? partHTML('rest', `${catImg('all', 26)}其他優惠<em><span lang="en">More</span></em>`, rest, 3) : '')
     + (!today.length && !PART && !rest.length ? emptyHTML('calendar-x', '這一批優惠已結束', `資料更新於 ${fmt(DATA.updated)}，新一批整理好就會放上來。`) : '')
@@ -1871,6 +1975,27 @@ function openHow() {
 ${a.length ? foldHTML('how:app', '其他銀行用哪個 App', all) : `<h3>用哪個 App</h3>${all}`}
 <p>雲閃付在澳門、香港要先打開定位，或在付款碼頁右上角選「非中國大陸支付」。</p><p>把卡綁到其他錢包付款，或用內地銀行發的銀聯卡，多數沒有優惠。</p>
 <p class="small">付款有問題，可打銀聯國際（澳門）客戶熱線 <a href="tel:0800801">0800-801</a>。${myN() ? '' : '還沒有銀聯卡，可在「信用卡」分頁看各銀行的卡。'}</p>`);
+}
+
+/* ---------- 銀聯卡還能做甚麼: four things a card does besides paying, each one a problem someone has (data/cards.json "services").
+   Only what the official pages say, with a link to them; phone numbers come from the banks' own pages. ---------- */
+const SVC = () => CARDS.services || [];
+const SVCRE = [['cash', /提款|取錢|攞錢|撳錢|撳機|櫃員機|柜员机|現金|atm/], ['tax', /退稅|退税/], ['lost', /唔見|不見|遺失|丟|掉了|報失|掛失|補卡|失卡|盜/], ['app', /雲閃付|綁卡|閃付/]];
+function telHTML(s) { // the visitor's own banks first
+  const m = mine(), L = [...s.tel].sort((a, b) => m.has(b[0]) - m.has(a[0]));
+  return `<ul class="tel">${L.map(([b, l, n, t]) => `<li><a href="${esc(/^http/.test(n) ? safeUrl(n) : `tel:${n}`)}"${/^http/.test(n) ? ' target="_blank" rel="noopener noreferrer"' : ''}><span>${esc(b)}${t ? `<small>${esc(t)}</small>` : ''}</span><b>${esc(l)}</b>${ic(/^http/.test(n) ? 'arrow-up-right' : 'phone', 17, 2.3)}</a></li>`).join('')}</ul>`;
+}
+function svcHTML(k) {
+  const L = SVC(); if (!L.length) return '';
+  if (k) FOLD.add('v:' + k);
+  const one = s => {
+    const o = s.offer && ALL.find(x => x.id === s.offer && usable(x)), out = s.only && mine().size && ![...mine().keys()].some(b => s.only.includes(b));
+    return foldHTML('v:' + s.k, `${catImg(s.i, 34)}<span><b>${esc(s.t)}</b><small>${esc(s.s)}</small></span>`, `<div class="svb"><ol class="steps">${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${s.tel ? telHTML(s) : ''}
+${out ? `<p class="svn">${esc(s.out)}</p>` : ''}<dl>${s.rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>${s.how ? '<button class="howl" type="button" data-act="how">用銀行 App 付款，怎樣用</button>' : ''}
+<a class="svl" href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${esc(s.src)}${ic('arrow-up-right', 15, 2.4)}</a></div>${o ? `<div class="hcards">${cardHTML(o)}</div>` : ''}`, 'big svc');
+  };
+  return `${pgBar('銀聯卡')}<div class="pgs"><div class="pghead"><h1>銀聯卡還能做甚麼</h1></div><div class="folds">${L.map(one).join('')}</div>
+<p class="note">按銀聯國際和各銀行網頁整理（${fmt(CARDS.svcAt)}），步驟和收費以官方最新公布為準。</p></div>`;
 }
 
 /* ---------- 我用咗: what the visitor says each offer took off, kept only in this browser ---------- */
@@ -1984,7 +2109,7 @@ function cardHits(t) {
 }
 function answersHTML(t) {
   const q = t.join(''), line = (attr, l) => `<button class="cline" type="button" ${attr}>${l}<em></em>${ic('chevron-right', 16, 2.6)}</button>`;
-  return lifeHits(H.q) + (RE_GO.test(q) && portsOn().length ? line('data-open="p:port"', '過關前，看一眼') : '') + (RE_HOW.test(q) ? line('data-act="how"', '怎樣用銀聯二維碼付款') : '') + cardHits(t);
+  return lifeHits(H.q) + (RE_GO.test(q) && portsOn().length ? line('data-open="p:port"', '過關前，看一眼') : '') + SVCRE.filter(([, re]) => re.test(q)).map(([k]) => SVC().find(x => x.k === k)).filter(Boolean).map(x => line(`data-open="p:svc:${x.k}"`, esc(x.t))).join('') + (RE_HOW.test(q) ? line('data-act="how"', '怎樣用銀聯二維碼付款') : '') + cardHits(t);
 }
 // nothing by that name: say so, then offer what comes closest, then what works in any shop
 function closestHTML(t) {
@@ -2070,13 +2195,14 @@ ${around.length ? `<section><h2>${o.x.length ? '澳門以外還可以用' : near
 }
 function openPage(key, push = true) {
   if (push && key.startsWith('l:') && pageKey !== key) delete LS[key];
-  const html = key === 'mine' ? mineHTML() : key === 'cards' ? cardsHTML() : key === 'cardlist' ? cardListHTML() : key === 'p:super' ? superHTML() : key === 'p:fuel' ? fuelHTML() : key === 'p:port' ? portHTML() : key === 'p:used' ? usedHTML() : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key), key.startsWith('r:') ? key.split('|')[1] : '') : '';
+  const html = key === 'mine' ? mineHTML() : key === 'cards' ? cardsHTML() : key === 'cardlist' ? cardListHTML() : key === 'p:super' ? superHTML() : key === 'p:fuel' ? fuelHTML() : key === 'p:port' ? portHTML() : key === 'p:used' ? usedHTML() : key.startsWith('p:svc') ? svcHTML(key.slice(6)) : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key), key.startsWith('r:') ? key.split('|')[1] : '') : '';
   if (!html) return;
   const pg = $('#page'), was = !pg.hidden;
   if (was && pageKey) PGY[pageKey] = pg.querySelector('.pgs')?.scrollTop || 0; // going back lands where the reader left
   const keep = pageKey === key || !push ? PGY[key] || 0 : 0;
-  pageKey = key; pg.innerHTML = html; pg.setAttribute('aria-label', key === 'mine' ? '我的' : key === 'cards' ? '我的卡' : key === 'cardlist' ? '全部銀聯卡' : key === 'p:port' ? '過關優惠' : key === 'p:used' ? '我省了多少' : key.startsWith('p:') ? '格價' : key.startsWith('c:') ? '信用卡' : key.startsWith('l:') ? '優惠列表' : '商戶'); pg.hidden = false; pg.querySelector('.pgs').scrollTop = keep;
+  pageKey = key; pg.innerHTML = html; pg.setAttribute('aria-label', key === 'mine' ? '我的' : key === 'cards' ? '我的卡' : key === 'cardlist' ? '全部銀聯卡' : key === 'p:port' ? '過關優惠' : key === 'p:used' ? '我省了多少' : key.startsWith('p:svc') ? '銀聯卡還能做甚麼' : key.startsWith('p:') ? '格價' : key.startsWith('c:') ? '信用卡' : key.startsWith('l:') ? '優惠列表' : '商戶'); pg.hidden = false; pg.querySelector('.pgs').scrollTop = keep;
   const cur = pg.querySelector('.lsub [aria-pressed=true]'); if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - 60;
+  if (!keep && /^p:svc:/.test(key)) { const d = pg.querySelector(`[data-fold="v:${key.slice(6)}"]`), b = pg.querySelector('.pgs'); if (d) b.scrollTop = d.offsetTop - b.offsetTop - 8; }
   if (!was) pageFrom = document.activeElement;
   document.body.dataset.page = '1'; tintBar(); veil();
   if (push) try { history.pushState({ ...(history.state || {}), pg: key }, ''); } catch (e) {}
@@ -2173,6 +2299,7 @@ function guideHTML() {
 ${s.cards.length ? `<div class="hcards">${s.cards.map(guideRow).join('')}</div>` : s.rest.length ? `<p class="kg-n">你的卡在這裡沒有特別回贈${s.offers.length ? '，可以先用下面的優惠' : ''}。</p>` : ''}
 ${s.offers.length ? `<section class="hsec kg-o"><h2>現在有的優惠</h2><div class="hcards">${s.offers.map(cardHTML).join('')}</div></section>` : ''}
 ${s.rest.length ? foldHTML('g:' + s.k, `其他有好處的卡<em>${s.rest.length}</em>`, `<div class="hcards">${s.rest.map(guideRow).join('')}</div>`, 'big kg-r') : ''}
+${SVC().length ? `<button class="cline" type="button" data-open="p:svc">銀聯卡還能做甚麼<em>提款、退稅</em>${ic('chevron-right', 16, 2.6)}</button>` : ''}
 <button class="cline" type="button" data-open="cardlist">查全部銀聯卡<em>${CLIST.length} 張</em>${ic('chevron-right', 16, 2.6)}</button>
 <p class="note">按銀行公布的條款整理，次序不是排名。回贈、上限和申請條件以銀行最新公布為準。</p>`;
 }
@@ -2256,6 +2383,7 @@ function renderAll() {
   const T = main.map(([k, l, i]) => tile(`data-open="l:cat:${k}"`, i, l)); T.splice(1, 0, ...lifeTiles(tile));
   $('#alls').innerHTML = `<header class="th thr"><h1>全部優惠<em lang="en">Offers</em></h1><button class="nearb" type="button" data-act="gosearch">${ic('search', 15, 2.6)}搜尋</button></header>
 <section class="dsec"><div class="dgrid">${T.join('')}${more.length ? DMORE ? more.map(([k, l, i]) => tile(`data-open="l:cat:${k}"`, i, l)).join('') : tile('data-dmore', 'all', '更多') : ''}</div></section>
+${pickHTML()}
 ${(l => l.length ? `<section class="hsec upsec"><h2>${catImg('cash', 26)}銀聯活動<em lang="en">UnionPay</em></h2><p class="lfsay">銀聯主辦，多數任何銀聯卡都可參加。</p><div class="hcards">${upTop(l).map(cardHTML).join('')}</div>${l.length > 4 ? `<button class="more" type="button" data-open="l:up">全部 ${l.length} 項</button>` : ''}</section>` : '')(bundle(ALL.filter(o => o.k === 'up' && usable(o)).sort((a, b) => isRec(b) - isRec(a) || worth(b) - worth(a))))}
 ${ALL.length ? '' : emptyHTML('calendar-x', '這一批優惠已結束', '新一批整理好就會放上來。')}`;
 }

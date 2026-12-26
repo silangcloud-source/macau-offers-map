@@ -525,6 +525,7 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 .hero-s .md{color:#fff;font-size:21px;line-height:1}
 .hero-s .md b{font-size:50px;line-height:.86}
 .hero-s .md b.w{font-size:30px;line-height:1}
+.hero-s.lg .md{font-size:17px}.hero-s.lg .md b{font-size:36px;line-height:.9}
 .hs-d{position:absolute;z-index:2;left:0;right:0;bottom:29px;display:flex;justify-content:center;gap:5px;pointer-events:none}
 .hs-d i{width:5px;height:5px;border-radius:3px;background:#fff;opacity:.45;transition:width .25s,opacity .25s}
 .hs-d i.on{width:15px;opacity:1}
@@ -750,9 +751,9 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 #hgw{position:relative;padding-top:20px}
 #hgw #hgrid{padding-top:0}
 #hgw #hgrid button{padding-top:0}
-#htip{position:absolute;z-index:2;top:-6px;height:25px;padding:0 10px;border-radius:13px;background:#2C2C2E;font-size:13px;font-weight:600;line-height:25px;color:#fff;white-space:nowrap;transform-origin:var(--tx) 30px;animation:tipin .35s var(--spring) both}
-#htip[hidden]{display:none}
-#htip::after{content:"";position:absolute;left:calc(var(--tx) - 5px);top:100%;margin-top:-1px;border:5px solid transparent;border-top-color:#2C2C2E;border-bottom-width:0}
+#htip,#vtip{position:absolute;z-index:2;top:-6px;height:25px;padding:0 10px;border-radius:13px;background:#2C2C2E;font-size:13px;font-weight:600;line-height:25px;color:#fff;white-space:nowrap;transform-origin:var(--tx) 30px;animation:tipin .35s var(--spring) both}
+#htip[hidden],#vtip[hidden]{display:none}
+#htip::after,#vtip::after{content:"";position:absolute;left:calc(var(--tx) - 5px);top:100%;margin-top:-1px;border:5px solid transparent;border-top-color:#2C2C2E;border-bottom-width:0}
 #htip.out{opacity:0;transition:opacity .18s;animation:none}
 @keyframes tipin{from{transform:scale(.6);opacity:0}}
 
@@ -832,7 +833,7 @@ body:not([data-tab=map]) #top,body:not([data-tab=map]) #sheet{visibility:hidden}
 .fnone .ic{flex:none}
 .fnone p{margin:0;font-size:14px;line-height:1.5}
 .tsub small{margin-left:8px;font-size:12.5px;font-weight:500}
-@media (prefers-reduced-motion:reduce){#htip{animation:none}}
+@media (prefers-reduced-motion:reduce){#htip,#vtip{animation:none}}
 @media (max-width:374px){.dgrid .c3d{width:40px;height:40px}.dgrid b{font-size:13px}}
 
 /* ---------- movement: each one answers a touch or points at something, runs once and stops. Only transform and opacity, so scrolling stays smooth ---------- */
@@ -956,7 +957,7 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 #favs .mt{white-space:normal}
 
 /* 用哪張: pick a situation, read one line of advice, then the cards that have something for it */
-.kg-s{display:flex;padding:8px 8px 0;border-bottom:.5px solid #E2E0DA}
+.kg-s{display:flex;padding:15px 8px 0;border-bottom:.5px solid #E2E0DA}
 .kg-s button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 11px;font-size:14px;font-weight:500;color:#5C5C60;white-space:nowrap}
 .kg-s .c3d{width:38px;height:38px;transition:transform .3s var(--spring)}
 .kg-s button:active .c3d{transform:scale(.88)}
@@ -1096,3 +1097,51 @@ body:not([data-tab=map]) #offline{top:auto;bottom:calc(var(--tabh) + var(--sb) +
 .sch .crow small{line-height:1.4;color:#5C5C60}
 .sch+.cline{border-top:.5px solid #E2E0DA}
 #hfeed>.cline:first-child{border-top:.5px solid #E2E0DA}
+
+/* 橫幅：掃碼付款（圖用 tools/blender/qr_phone.py 渲染） */
+.hero-s.hero-q::before{background:linear-gradient(180deg,rgba(30,8,0,.2),rgba(30,8,0,0) 26%,rgba(30,8,0,.1) 46%,rgba(30,8,0,.66) 78%,rgba(30,8,0,.74))}
+/* 銀聯卡還能做甚麼 */
+.cline+.cline{border-top:0}
+.fold.svc>summary{justify-content:flex-start;gap:13px;min-height:72px}
+.fold.svc>summary>span{display:flex;align-items:center;gap:13px;flex:1;min-width:0}
+.fold.svc>summary>span>span{display:flex;flex-direction:column;min-width:0}
+.fold.svc small{font-size:14px;font-weight:400;line-height:1.4;color:var(--sub)}
+.fold.svc .c3d{flex:none}
+.svb{padding:0 16px 14px}
+.svb .steps{margin:0 0 8px}
+.svb dl{display:grid;grid-template-columns:auto 1fr;gap:7px 12px;margin:0 0 6px;font-size:15px;line-height:1.45}
+.svb dt{color:#6E6E73;white-space:nowrap}.svb dd{margin:0}
+.svb .howl{margin:0;min-height:44px;font-size:15px}
+.svn{margin:0 0 10px;font-size:15px;color:#B93F1A}
+.svl{display:inline-flex;align-items:center;gap:3px;min-height:44px;font-size:15px;font-weight:600;color:#B93F1A;text-decoration:none}
+.svc .howl+.svl{margin-left:18px}
+.tel{list-style:none;margin:0 0 12px;padding:0;border-top:.5px solid #E2E0DA}
+.tel a{display:flex;align-items:center;gap:8px;min-height:48px;border-bottom:.5px solid #E2E0DA;font-size:16px;color:var(--ink);text-decoration:none}
+.tel span{flex:1;min-width:0}.tel small{margin-left:7px}
+.tel b{font-weight:600;font-variant-numeric:tabular-nums}
+.tel .ic{flex:none;color:#C8461F}
+.tel a:active{background:#F7F6F3}
+
+/* 其他畫面的小氣泡 */
+#vtip{position:fixed;z-index:45;height:27px;padding:0 11px;border-radius:14px;font-size:13.5px;line-height:27px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+#vtip.dn{transform-origin:var(--tx) -5px}
+#vtip.dn::after{top:auto;bottom:100%;margin:0 0 -1px;border-top-width:0;border-bottom:5px solid #2C2C2E}
+/* 幫我揀 */
+.pk{border-top:8px solid #F4F4F2;background:#fff}
+.pk-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:60px;padding:0 16px}
+.pk-h b{font-size:19px;font-weight:700}
+.pk-h button{flex:none;min-height:44px;margin:0;padding:0 18px;border-radius:22px;background:#FBEBE3;font-size:15.5px;font-weight:700;color:#B0391A;transition:transform .18s var(--spring)}
+.pk-h button:active,.pk-h button.on{transform:scale(.95)}
+.pk-r{display:grid;align-items:center;height:92px;margin:0 16px 12px;padding:0 16px;overflow:hidden;border-radius:14px;background:#F7F5F1}
+.pk-r b{overflow:hidden;font-size:22px;font-weight:700;white-space:nowrap;text-overflow:ellipsis;text-align:center}
+.pk-r b.t{animation:pkt .11s ease-out both}
+@keyframes pkt{from{transform:translateY(16px);opacity:.15}}
+.pk-o.pop .mc{animation:pkpop .42s var(--spring) both}
+@keyframes pkpop{from{transform:scale(.96);opacity:0}}
+/* 我的：卡片打開成扇形；剛選的一張跳出來 */
+.mfan .ca{animation:fan .55s var(--spring) .22s both}
+.mfan .ca:nth-child(2){--fx:-18px}.mfan .ca:nth-child(3){--fx:-36px}
+@keyframes fan{from{transform:translateX(var(--fx,0))}}
+.mbar .mfan .ca{animation:none}.mbar .mfan .ca:last-child{animation:capop .34s var(--spring) both}
+@keyframes capop{from{transform:translateY(10px) scale(.8);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mfan .ca,.mbar .mfan .ca:last-child,.pk-o.pop .mc{animation:none}}
