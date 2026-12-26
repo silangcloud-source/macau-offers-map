@@ -35,13 +35,13 @@ let DATA, GEO, ALL = [], DIST = {}, AREA = {}, AREA_OF = {}, BY_SLUG = {}, PL = 
 let map = null, lite = false, detent = 'peek';
 const GROUPS = {};
 
-const SC = { 门: '門', 银: '銀', 联: '聯', 优: '優', 场: '場', 广: '廣', 东: '東', 汤: '湯', 饭: '飯', 鸡: '雞', 鱼: '魚', 馆: '館', 湾: '灣', 区: '區', 乐: '樂', 华: '華', 发: '發', 万: '萬', 宝: '寶', 丽: '麗', 线: '線', 网: '網', 车: '車', 码: '碼', 国: '國', 际: '際', 戏: '戲', 剧: '劇', 点: '點', 烧: '燒', 药: '藥', 电: '電', 买: '買', 费: '費', 时: '時', 间: '間', 酱: '醬', 汇: '滙', 滙: '滙', 匯: '滙', 环: '環', 桥: '橋', 岛: '島', 游: '遊', 厅: '廳', 汉: '漢', 记: '記', 粤: '粵', 厨: '廚', 面: '麵', 葡: '葡', 澳: '澳', 凼: '氹', 医: '醫', 体: '體', 检: '檢', 寿: '壽', 镜: '鏡', 书: '書', 话: '話', 学: '學', 宠: '寵', 饮: '飲', 腊: '臘', 亲: '親', 儿: '兒', 机: '機', 购: '購', 换: '換', 钱: '錢', 级: '級', 来: '來', 韩: '韓', 礼: '禮', 护: '護', 肤: '膚', 妆: '妝', 运: '運', 动: '動', 奖: '獎', 补: '補', 内: '內', 饼: '餅', 龙: '龍', 虾: '蝦', 剂: '劑', 楼: '樓', 铁: '鐵', 轻: '輕', 飞: '飛', 单: '單', 满: '滿', 减: '減', 让: '讓', 订: '訂', 团: '團', 险: '險', 气: '氣', 税: '稅', 罚: '罰', 码: '碼', 扫: '掃', 样: '樣', 么: '麼', 数: '數', 积: '積', 关: '關', 闸: '閘', 横: '橫', 过: '過', 贵: '貴', 宾: '賓', 缴: '繳', 宽: '寬', 频: '頻', 兑: '兌', 会: '會', 岁: '歲', 请: '請', 办: '辦', 户: '戶', 绑: '綁', 开: '開', 闪: '閃', 终: '終', 业: '業', 丰: '豐', 钻: '鑽', 双: '雙', 币: '幣' };
+const SC = { 门: '門', 银: '銀', 联: '聯', 优: '優', 场: '場', 广: '廣', 东: '東', 汤: '湯', 饭: '飯', 鸡: '雞', 鱼: '魚', 馆: '館', 湾: '灣', 区: '區', 乐: '樂', 华: '華', 发: '發', 万: '萬', 宝: '寶', 丽: '麗', 线: '線', 网: '網', 车: '車', 码: '碼', 国: '國', 际: '際', 戏: '戲', 剧: '劇', 点: '點', 烧: '燒', 药: '藥', 电: '電', 买: '買', 费: '費', 时: '時', 间: '間', 酱: '醬', 汇: '滙', 滙: '滙', 匯: '滙', 环: '環', 桥: '橋', 岛: '島', 游: '遊', 厅: '廳', 汉: '漢', 记: '記', 粤: '粵', 厨: '廚', 面: '麵', 葡: '葡', 澳: '澳', 凼: '氹', 医: '醫', 体: '體', 检: '檢', 寿: '壽', 镜: '鏡', 书: '書', 话: '話', 学: '學', 宠: '寵', 饮: '飲', 腊: '臘', 亲: '親', 儿: '兒', 机: '機', 购: '購', 换: '換', 钱: '錢', 级: '級', 来: '來', 韩: '韓', 礼: '禮', 护: '護', 肤: '膚', 妆: '妝', 运: '運', 动: '動', 奖: '獎', 补: '補', 内: '內', 饼: '餅', 龙: '龍', 虾: '蝦', 剂: '劑', 楼: '樓', 铁: '鐵', 轻: '輕', 飞: '飛', 单: '單', 满: '滿', 减: '減', 让: '讓', 订: '訂', 团: '團', 险: '險', 气: '氣', 税: '稅', 罚: '罰', 码: '碼', 扫: '掃', 样: '樣', 么: '麼', 数: '數', 积: '積', 关: '關', 闸: '閘', 横: '橫', 过: '過', 贵: '貴', 宾: '賓', 缴: '繳', 宽: '寬', 频: '頻', 兑: '兌', 会: '會', 岁: '歲', 请: '請', 办: '辦', 户: '戶', 绑: '綁', 开: '開', 闪: '閃', 终: '終', 业: '業', 丰: '豐', 钻: '鑽', 双: '雙', 币: '幣', 轨: '軌', 疗: '療', 诊: '診', 预: '預', 约: '約', 婴: '嬰', 冻: '凍', 钟: '鐘', 图: '圖', 览: '覽', 圣: '聖', 诞: '誕', 节: '節', 库: '庫', 处: '處', 实: '實', 头: '頭', 绿: '綠', 红: '紅', 页: '頁', 灯: '燈', 绳: '繩', 无: '無', 张: '張', 项: '項', 资: '資', 讯: '訊', 纪: '紀', 阳: '陽', 阴: '陰', 龟: '龜', 凤: '鳳', 鸟: '鳥', 鹅: '鵝', 鸭: '鴨', 蚝: '蠔', 贝: '貝', 馅: '餡', 饺: '餃', 锅: '鍋', 卤: '滷', 盐: '鹽', 粮: '糧', 调: '調', 湿: '濕', 饿: '餓', 饱: '飽', 块: '塊', 账: '賬', 证: '證', 赠: '贈', 领: '領', 纸: '紙', 笔: '筆', 录: '錄', 脑: '腦', 摄: '攝', 听: '聽', 声: '聲', 针: '針', 伤: '傷', 产: '產', 妇: '婦', 兴: '興', 爱: '愛', 队: '隊', 员: '員', 习: '習', 师: '師', 课: '課', 选: '選', 择: '擇', 随: '隨', 价: '價', 额: '額', 赏: '賞', 续: '續', 维: '維', 权: '權', 经: '經', 济: '濟' };
 const norm = s => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[一-鿿]/g, c => SC[c] || c);
 const terms = () => S.q.trim().split(/\s+/).map(norm).filter(Boolean);
 /* People type everyday words, the offers use the shops' own. SAME: words for one thing, any of them finds the others.
    NEAR: things nobody has an offer for just now, and what comes closest (shown only when nothing matches, and said so). */
 const SAME = `停車 泊車 車位 停車場|公巴 巴士 公車 搭車|提款 取錢 撳錢 取款 取現 櫃員機|入油 加油 油站 汽油|超市 超級市場 大潤發 食品市場|藥房 藥店 藥局 買藥 成藥|奶茶 珍珠奶茶 手搖 手搖飲 茶飲 水果茶 茶聊 飲品店|咖啡 coffee cafe 咖啡店|日本菜 日料 日本料理 日式料理 居酒屋 壽司 刺身 魚生|火鍋 打邊爐 麻辣鍋|點心 早茶 飲茶 茶樓 茶市|自助餐 放題 buffet 任食|麵包 蛋糕 餅店 餅廊 烘焙 西餅|雪糕 冰淇淋 gelato|甜品 糖水 鮮芋仙 許留山|葡國菜 葡國餐 葡餐 葡菜 葡式|燒味 燒臘 燒鵝 叉燒 燒肉飯|茶餐廳 冰室|酒吧 酒廊 飲酒 happyhour|宵夜 夜宵 消夜|牛扒 扒房 牛排 西餐|餃子 水餃 餃子王|手信 伴手禮 餅家|尿片 紙尿褲 母嬰 bb用品 嬰兒用品 babyhouse|奶粉 嬰兒奶粉|體檢 身體檢查 驗身 醫院|物理治療 醫療中心|水療 spa 按摩 做臉 美容|電影 戲院 睇戲 影院|親子 小朋友 帶小朋友 兒童 樂園|水上樂園 玩水 游泳|船票 船飛 搭船 金光飛航|運動用品 球鞋 波鞋 運動鞋 健身|珠寶 首飾 金飾 黃金 買金 鑽石|電器 家電 數碼 電腦 相機|手機殼 手機配件|眼鏡 配鏡 隱形眼鏡|酒店 住宿 訂房 staycation|旅行 旅遊 旅行團 klook 行程|海外消費 境外消費 外幣簽賬|百貨 新八佰伴 商場|抽獎 大抽獎`.split('|').map(g => g.split(' ').map(norm));
-const NEAR = `的士 taxi 打車 輕軌 → 公巴 停車|街市 買餸 百佳 來來 新苗 新花城 便利店 7-11 711 ok便利店 → 食品市場 大潤發|牙醫 診所 睇醫生 西醫 中醫 → 醫院 物理治療 醫療中心|剪髮 剪頭髮 理髮 髮型 美甲 → 水療 美容|麥當勞 kfc 漢堡 薄餅 pizza → shakeshack 冰室|機票 飛機 訂機票 → klook|換錢 找換 匯款 → 提款|文具 書店 禮物 → 名創優品|韓國菜 韓燒 泰國菜 越南菜 → 火鍋 越南`.split('|').map(l => l.split(' → ').map(g => g.split(' ').map(norm)));
+const NEAR = `的士 taxi 打車 → 公巴 停車|街市 買餸 百佳 來來 新苗 新花城 便利店 7-11 711 ok便利店 → 食品市場 大潤發|牙醫 診所 睇醫生 西醫 中醫 → 醫院 物理治療 醫療中心|剪髮 剪頭髮 理髮 髮型 美甲 → 水療 美容|麥當勞 kfc 漢堡 薄餅 pizza → shakeshack 冰室|機票 飛機 訂機票 → klook|換錢 找換 匯款 → 提款|文具 書店 禮物 → 名創優品|韓國菜 韓燒 泰國菜 越南菜 → 火鍋 越南`.split('|').map(l => l.split(' → ').map(g => g.split(' ').map(norm)));
 const WAYS = {};
 const waysOf = t => WAYS[t] || (WAYS[t] = (() => {
   const c = t.replace(/(優惠券|優惠|折扣|著數|門店|店舖|店鋪|店|舖|鋪)$/, ''), w = c.length > 1 && c !== t ? [t, c] : [t];
@@ -385,7 +385,7 @@ const bitsOf = m => (m.nb || '').split('；').filter(Boolean);
 const sharedNote = l => bitsOf(l[0]).filter(t => l.every(m => bitsOf(m).includes(t))); // the catches that hold for every place; the rest go beside the place itself
 const ownNote = (m, shared) => bitsOf(m).filter(t => !shared.includes(t)).join('；');
 const periodText = o => o.e >= '9999' ? '長期' : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
-const runBy = o => o.k === 'free' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
+const runBy = o => o.k === 'free' || o.k === 'up' && o.org !== '銀聯' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
 const payMine = o => { const l = o.el !== 'any' && usable(o) && mine().get(o.org); return l ? `<span class="okc">${ic('check', 14, 3)}你的${esc(l.find(c => okFor(o, c)).n)}可用</span>` : ''; };
 const payFact = o => `${o.pay}${o.na ? '；條款沒有寫明銀聯，付款前先問' : ''}${usable(o) ? '' : '（你可能用不了）'}`;
 function stripHTML(x) {
@@ -1448,7 +1448,7 @@ const outTo = ANDROID ? '' : ' target="_blank" rel="noopener noreferrer"';
 /* How an offer is used, as steps to follow: sign up or book if it asks for it, where to go, how to pay, what to look at before leaving.
    b: the step; s: what helps with it; a: the button that does it. Everything comes from the offer's own data. */
 const hwStep = t => { // 怎樣拿 in the data is one sentence: its first words are the step, unless they only say where
-  const m = t.match(/^([^，；（]{2,14})[，；]?(.*)$/); if (m && !/^[在到]/.test(t) && !/^（/.test(m[2])) return { b: m[1], s: m[2] };
+  const m = t.match(/^([^，；（]{2,16})(?:[，；](.*))?$/); if (m && !/^[在到]/.test(t)) return { b: m[1], s: m[2] || '' };
   const b = [[/領券/, '先領券'], [/買票|卡買/, '買票'], [/預訂/, '在官方連結預訂'], [/提款/, '用中銀手機銀行掃碼提款']].find(([re]) => re.test(t)); return b ? { b: b[1], s: t } : { b: t, s: '' };
 };
 function placeStep(x, r) {
@@ -1458,7 +1458,7 @@ function placeStep(x, r) {
   if (o.kd === 'n' || o.web && !o.pl.length) return null;
   if (x.members) return { b: '揀一間店', s: x.members.slice(0, 3).map(m => m.n).join('、') + (n > 3 ? ` 等 ${n} 間` : '') };
   if (near.length) { const k = uniq(near.map(q => q.a)).length; return k > 1 ? { b: '去口岸附近的店', s: `${k} 間，地址在下面` } : { b: `去${shopName(near[0], o) || near[0].n}`, s: `${near[0].w}，或其他參與門店`, a: at(near[0]) }; }
-  if (o.all) return { b: /^全澳(?!參與商戶)/.test(a) ? (a === '全澳' ? '全澳都可以用' : `去${a.split('，')[0]}`) : '去任何一間參與商戶', s: /^全澳.*，/.test(a) ? a.split('，').slice(1).join('，') : '' };
+  if (o.all) return { b: /^全澳(?!參與商戶)/.test(a) ? (a === '全澳' ? '全澳都可以用' : /公巴/.test(a) ? '搭公巴' : `去${a.split('，')[0].replace(/^全澳/, '')}`) : '去任何一間參與商戶', s: /^全澳.*，/.test(a) ? a.split('，').slice(1).join('，') : '' };
   if (o.x.length) {
     if (/^iPhone|App|網站/.test(a)) return { b: `打開${a.split('（')[0]}`, s: '' };
     const c = uniq((o.n + a).match(/韓國|日本|泰國/g) || []), w = where(o);
@@ -2459,7 +2459,7 @@ function renderAll() {
   $('#alls').innerHTML = `<header class="th thr"><h1>全部優惠<em lang="en">Offers</em></h1><button class="nearb" type="button" data-act="gosearch">${ic('search', 15, 2.6)}搜尋</button></header>
 <section class="dsec"><div class="dgrid">${T.join('')}${more.length ? DMORE ? more.map(([k, l, i]) => tile(`data-open="l:cat:${k}"`, i, l)).join('') : tile('data-dmore', 'all', '更多') : ''}</div></section>
 ${pickHTML()}
-${(l => l.length ? `<section class="hsec upsec"><h2>${catImg('cash', 26)}銀聯活動<em lang="en">UnionPay</em></h2><p class="lfsay">銀聯主辦，多數任何銀聯卡都可參加。</p><div class="hcards">${upTop(l).map(cardHTML).join('')}</div>${l.length > 4 ? `<button class="more" type="button" data-open="l:up">全部 ${l.length} 項</button>` : ''}</section>` : '')(bundle(ALL.filter(o => o.k === 'up' && usable(o)).sort((a, b) => isRec(b) - isRec(a) || worth(b) - worth(a))))}
+${(l => l.length ? `<section class="hsec upsec"><h2>${catImg('cash', 26)}銀聯活動<em lang="en">UnionPay</em></h2><p class="lfsay">多數任何銀聯卡都可參加。</p><div class="hcards">${upTop(l).map(cardHTML).join('')}</div>${l.length > 4 ? `<button class="more" type="button" data-open="l:up">全部 ${l.length} 項</button>` : ''}</section>` : '')(bundle(ALL.filter(o => o.k === 'up' && usable(o)).sort((a, b) => isRec(b) - isRec(a) || worth(b) - worth(a))))}
 ${ALL.length ? '' : emptyHTML('calendar-x', '這一批優惠已結束', '新一批整理好就會放上來。')}`;
 }
 const LS = {};

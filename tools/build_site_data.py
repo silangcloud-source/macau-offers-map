@@ -51,7 +51,7 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
     d = {k: (v or '').strip() for k, v in d.items()}; D[i - 2] = d
     at = f'row {i} ({d.get("活動名", "")[:24]})'
     for c in ['類別', '發起方', '活動名', '結束', '一句話簡介', '適用方式', '片區', '官方鏈接']:
-        if not d.get(c) and not (c == '結束' and d.get('類別') == '日常優惠·不限付款'): bad.append(f'{at}: 「{c}」 is empty')  # a museum's free entry has no end date
+        if not d.get(c) and not (c == '結束' and (d.get('類別') == '日常優惠·不限付款' or d.get('備註', '').startswith('長期安排'))): bad.append(f'{at}: 「{c}」 is empty')  # a museum's free entry has no end date
     if RIVALS.search(' '.join(d.get(c, '') for c in ('活動名', '一句話簡介', '適用方式'))): bad.append(f'{at}: names another payment company')
     if (d.get('類別') == '日常優惠·不限付款') != bool(re.match('任何付款方式|毋須付款', d.get('適用方式', ''))): bad.append(f'{at}: 日常優惠·不限付款 goes with 「任何付款方式」 or 「毋須付款」 in 「適用方式」, and only with them')
     if d.get('類別') == '銀行優惠·未寫明銀聯' and '銀聯' in d.get('適用方式', ''): bad.append(f'{at}: 「適用方式」 names 銀聯, so 「類別」 is 銀行優惠·可用銀聯付款')
