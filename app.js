@@ -150,6 +150,8 @@ async function boot() {
   if (isColl(S.sel)) setDetent('full', false); // opened straight at #away or a list
   initTabs();
   openShared();
+  if (!welSeen() && !Q.get('o') && !Q.get('go') && !S.sel && TAB === 'home' && $('#page').hidden && !searching) openGuide();
+  else if (history.state && history.state.wl) try { const { wl, ...rest } = history.state; history.replaceState(rest, ''); } catch (e) {}
   prefetchMap();
 }
 
@@ -424,7 +426,7 @@ function bySections(rest) {
   }).join('');
 }
 function footHTML() {
-  return `<p class="note">${BATCH ? `多數優惠至 ${fmt(BATCH)}，用中銀銀聯二維碼付款；不同的會註明 · ` : ''}以官方條款為準 · <button type="button" data-act="about">關於本網站</button> · <button type="button" data-act="tour">使用教學</button></p>`;
+  return `<p class="note">${BATCH ? `多數優惠至 ${fmt(BATCH)}，用中銀銀聯二維碼付款；不同的會註明 · ` : ''}以官方條款為準 · <button type="button" data-act="about">關於本網站</button> · <button type="button" data-act="guide">帶我走一次</button></p>`;
 }
 
 function renderList() {
@@ -576,7 +578,7 @@ document.addEventListener('click', e => {
   else if (a === 'filters') openFilters();
   else if (a === 'view') setView(b.dataset.v);
   else if (a === 'about') openAbout();
-  else if (a === 'tour') startTour();
+  else if (a === 'guide') openGuide();
   else if (a === 'install') openInstall();
   else if (a === 'every') { S.every = true; render(); list.scrollTop = 0; }
   else if (a === 'share') shareOffer(b.dataset.id, b.dataset.g);
@@ -1345,7 +1347,6 @@ let skipPop = 0; // a window over the page is one step in the phone's history: b
 function pushLayer() { try { if (!(history.state && history.state.dl)) history.pushState({ ...(history.state || {}), dl: 1 }, ''); } catch (e) {} }
 function popLayer() { if (history.state && history.state.dl) { skipPop++; history.back(); } }
 dlg.addEventListener('click', e => {
-  if (e.target.closest('[data-t-replay]')) { startTour(); return; }
   if (e.target === dlg || e.target.closest('[data-close]')) closeDlg();
 });
 addEventListener('keydown', e => {
@@ -1384,7 +1385,7 @@ fp.addEventListener('click', e => {
 function openAbout() {
   const up = DATA ? fmt(DATA.updated) : '';
   openDlg(`<header><h2 id="dt">關於本網站</h2>${xBtn}</header>
-<button class="retour" type="button" data-t-replay>${ic('info', 18, 2.2)}重看使用教學</button>
+<button class="retour" type="button" data-act="guide">${ic('info', 18, 2.2)}再帶我走一次</button>
 <p>由個人整理，不是任何銀行、卡組織或商戶的官方網站，與它們沒有關聯，也沒有收取任何費用。</p>
 <p>優惠可能提前結束，名額、時段和細則以官方條款為準。資料每週更新${up ? `，最近一次是 ${up}` : ''}。</p>
 <p>不設帳戶、不放廣告、不收集個人資料。你選的卡、收藏、省錢記錄和位置只留在你的手機。</p>
@@ -1396,69 +1397,144 @@ ${Object.keys(PHOTOS).length ? `<p class="small">商戶及場館相片來自 Wik
 }
 $('#brand').addEventListener('click', e => { e.preventDefault(); openAbout(); });
 
-/* ---------- 使用教學: a first-visit walk through the screen, one part at a time ---------- */
-const TOUR_KEY = 'mm-tour';
-const TOUR = [
-  { el: '#hsearch', t: '搜尋全部優惠', d: '想找某間商戶、酒店或片區，在這裡輸入名字，全部優惠都找得到。' },
-  { el: '.hbank', t: '我的卡和收藏', d: '在這裡選你有的銀聯卡，首頁就只留下用得到的優惠，不用輸入卡號。收藏的優惠也放在這裡。' },
-  { el: '#hgrid', t: '按生活場景看', d: '去珠海前點「過關」，看口岸附近哪些店有減；「食飯」「日用」也一樣，點一下就換。' },
-  { el: '#tabs', t: '全部優惠和信用卡', d: '首頁只放常用的。「優惠」按類別列出全部；「信用卡」教你什麼場合用哪張。' },
-];
-const tour = document.createElement('div');
-tour.id = 'tour'; tour.hidden = true;
-tour.innerHTML = '<div class="tspot"></div><div class="tcard" role="dialog" aria-modal="true" aria-labelledby="tt-h" aria-describedby="tt-d"></div>';
-document.body.append(tour);
-let tourI = -1, tourFrom = null;
-function startTour() {
-  if (!dlg.hidden) closeDlg(true); // its history step becomes the tutorial's
-  closeFilters();
-  tourFrom = document.activeElement;
-  const go = () => { setTab('home'); $('#home').scrollTop = 0; pushLayer(); tourI = 0; tour.hidden = false; drawTour(); };
-  if (history.state && history.state.dl) go(); else closePage(false, go);
+/* ---------- 帶路: what this site is for, in the order someone needs it. What do you want to do, whose card do you have, then one shop to go to and
+   the steps to get the saving there. It opens by itself on the first visit only (not over a shared link), each step can be left at once, and what is
+   answered stays: the home page opens on that situation and shows what those cards can use. Later the bubble on the home page and the row under
+   each list lead straight to the last step. */
+const WEL_KEY = 'mm-wel', SCSAY = { go: '去珠海前，看口岸附近哪些店有減', eat: '餐廳、咖啡店、小食', buy: '超市、藥房、日常買的東西', fun: '玩樂、酒店、帶小朋友', meal: '一班人食餐好的' };
+const wel = document.createElement('div');
+wel.id = 'wel'; wel.hidden = true; wel.setAttribute('role', 'dialog'); wel.setAttribute('aria-modal', 'true'); wel.setAttribute('aria-labelledby', 'wl-h');
+document.body.append(wel);
+const GD = { s: 1, s0: 1, k: '', i: 0, q: '', none: false, from: null };
+let welOff = null; // what to do once the guide's own history step is gone
+const welSeen = () => { try { return !!localStorage.getItem(WEL_KEY); } catch (e) { return false; } };
+const welPush = () => { try { if (!(history.state && history.state.wl)) history.pushState({ ...(history.state || {}), wl: 1 }, ''); } catch (e) {} };
+function openGuide(k = '', q = '') { // k: a situation is known already, so it goes straight to the answer
+  if (!ALL.length) return;
+  Object.assign(GD, { s: k ? 3 : 1, s0: k ? 3 : 1, k, i: 0, q, none: false, from: document.activeElement });
+  const go = () => { welPush(); wel.hidden = false; veil(); tintBar(); drawGuide(); };
+  if (!dlg.hidden) closeDlg(true); // its history step is replaced below
+  if (history.state && history.state.dl) { try { const { dl, ...rest } = history.state; history.replaceState(rest, ''); } catch (e) {} }
+  if ($('#page').hidden) go(); else closePage(false, go);
 }
-function endTour(fromPop) {
-  tour.hidden = true; tourI = -1; if (!fromPop) popLayer();
-  try { localStorage.setItem(TOUR_KEY, '1'); } catch (e) { /* private mode */ }
-  if (tourFrom && tourFrom.focus) tourFrom.focus();
+function closeGuide(then, fromPop) {
+  wel.hidden = true; wel.innerHTML = ''; veil(); tintBar(); try { localStorage.setItem(WEL_KEY, '1'); } catch (e) { /* private mode */ }
+  if (mineNew) { mineNew = false; EXP.clear(); render(); }
+  if (GD.s0 === 1 && GD.k && sceneList(GD.k).length) PART = GD.k;
+  if (GD.s0 === 1) { heroSig = ''; refreshTabs(); }
+  const f = () => { if (then) then(); else refocus(GD.from); };
+  if (!fromPop && history.state && history.state.wl) { welOff = f; history.back(); } else f();
 }
-function drawTour() {
-  const st = TOUR[tourI], last = tourI === TOUR.length - 1, n = TOUR.length;
-  const spot = tour.firstChild, card = tour.lastChild, pad = 6;
-  let r = st.rect ? st.rect() : st.el && $(st.el) ? $(st.el).getBoundingClientRect() : null;
-  if (r) r = { left: Math.max(4, r.left - pad), top: Math.max(4, r.top - pad), right: Math.min(innerWidth - 4, r.right + pad), bottom: Math.min(innerHeight - 4, r.bottom + pad) };
-  tour.classList.toggle('bare', !r);
-  if (r) Object.assign(spot.style, { left: r.left + 'px', top: r.top + 'px', width: r.right - r.left + 'px', height: r.bottom - r.top + 'px' });
-  card.innerHTML = `<p class="tn">${tourI + 1} / ${n}</p><h2 id="tt-h">${st.t}</h2><p id="tt-d">${st.d}</p>
-<div class="tb">${last ? '<span class="tskip"></span>' : '<button class="tskip" type="button" data-t="skip">跳過</button>'}${tourI ? '<button class="sec" type="button" data-t="prev">上一步</button>' : ''}<button class="pri" type="button" data-t="next">${last ? '開始使用' : tourI ? '下一步' : '開始'}</button></div>`;
-  // the card goes where it does not cover what it points at: below the part if there is room, else above it, else in the middle
-  const ch = card.offsetHeight, m = 12, sb = safe().b;
-  let top;
-  if (!r) top = (innerHeight - ch) / 2;
-  else if (innerHeight - sb - r.bottom >= ch + m * 2) top = r.bottom + m;
-  else if (r.top >= ch + m * 2) top = r.top - ch - m;
-  else top = Math.max(m, (innerHeight - ch) / 2);
-  card.style.top = Math.round(top) + 'px';
-  card.querySelector('[data-t=next]').focus({ preventScroll: true });
+function guideBack() { if (GD.s > GD.s0) { GD.s = GD.s === 3 && myN() && !GD.asked ? 1 : GD.s - 1; drawGuide(); return true; } return false; }
+// what the answer is drawn from: today's offers for that situation that these cards can use, the best first
+function guideList() {
+  const it = (x, r) => { const o = head(x); return { x, o, r, key: r ? `r:${o.id}|${r.n}` : hcKey(x), n: r ? r.n : nameOfItem(x) }; };
+  const ok = ({ o }) => onToday(o) && usable(o) && !(o.hr && hourNow() < o.hr[0]);
+  let L = [];
+  if (GD.k === 'go' && portNow()) { const g = goParts(); L = [...g.shops.map(r => it(BY_ID[r.o], r)), ...g.town.slice(0, 3).map(x => it(x))]; }
+  else L = sceneList(GD.k).map(x => it(x));
+  L = L.filter(ok);
+  if (/飲杯/.test(GD.q)) { // asked for a drink: any café or tea shop, those with drinks off first
+    const wet = o => /飲品/.test(o.b), d = ALL.filter(o => !o.x.length && /咖啡|奶茶|水果茶|果汁|caf[eé]/i.test(o.n) && !/零售|酒廊/.test(o.n + o.b) && o.t && !WEAK.test(o.t)).map(o => it(o)).filter(ok);
+    if (d.length) L = d.sort((a, b) => wet(b.o) - wet(a.o) || worth(b.x) - worth(a.x));
+  }
+  if (GD.none && GD.k === 'eat' && !L.some(({ o }) => o.el === 'any')) L = [...sceneList('meal').map(x => it(x)).filter(i => ok(i) && i.o.el === 'any'), ...L]; // someone without a card: first what any bank's card can use
+  if (GD.none) L = [...L.filter(({ o }) => o.el === 'any'), ...L.filter(({ o }) => o.el !== 'any')];
+  if (H.near && S.me && GD.k !== 'go') L.sort((a, b) => nearOf(a.x) - nearOf(b.x));
+  return L.slice(0, 10);
 }
-tour.addEventListener('click', e => {
-  const b = e.target.closest('[data-t]'); if (!b) return;
-  const t = b.dataset.t;
-  if (t === 'skip') endTour();
-  else if (t === 'prev') { tourI--; drawTour(); }
-  else if (tourI === TOUR.length - 1) endTour();
-  else { tourI++; drawTour(); }
+const mapHref = a => IOS ? `https://maps.apple.com/?q=${encodeURIComponent(a)}` : ANDROID ? `geo:0,0?q=${encodeURIComponent(a)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
+const outTo = ANDROID ? '' : ' target="_blank" rel="noopener noreferrer"';
+/* How an offer is used, as steps to follow: sign up or book if it asks for it, where to go, how to pay, what to look at before leaving.
+   b: the step; s: what helps with it; a: the button that does it. Everything comes from the offer's own data. */
+const hwStep = t => { // 怎樣拿 in the data is one sentence: its first words are the step, unless they only say where
+  const m = t.match(/^([^，；（]{2,14})[，；]?(.*)$/); if (m && !/^[在到]/.test(t) && !/^（/.test(m[2])) return { b: m[1], s: m[2] };
+  const b = [[/領券/, '先領券'], [/買票|卡買/, '買票'], [/預訂/, '在官方連結預訂'], [/提款/, '用中銀手機銀行掃碼提款']].find(([re]) => re.test(t)); return b ? { b: b[1], s: t } : { b: t, s: '' };
+};
+function placeStep(x, r) {
+  const o = head(x), n = x.members ? x.members.length : o.addr.length, near = PORTS.filter(p => p.o === o.id), nav = navLink(o, 'sta'), a = o.addr.length ? stripAddr(o.addr[0]) : '';
+  const at = q => `<a class="sta" href="${esc(mapHref(q.a))}"${outTo}>${ic('map-pin', 13, 2.4)}地圖</a>`;
+  if (r) return { b: `去${shopName(r, o) || r.n}`, s: r.w, a: at(r) };
+  if (o.kd === 'n' || o.web && !o.pl.length) return null;
+  if (x.members) return { b: '揀一間店', s: x.members.slice(0, 3).map(m => m.n).join('、') + (n > 3 ? ` 等 ${n} 間` : '') };
+  if (near.length) { const k = uniq(near.map(q => q.a)).length; return k > 1 ? { b: '去口岸附近的店', s: `${k} 間，地址在下面` } : { b: `去${shopName(near[0], o) || near[0].n}`, s: `${near[0].w}，或其他參與門店`, a: at(near[0]) }; }
+  if (o.all) return { b: /^全澳(?!參與商戶)/.test(a) ? (a === '全澳' ? '全澳都可以用' : `去${a.split('，')[0]}`) : '去任何一間參與商戶', s: /^全澳.*，/.test(a) ? a.split('，').slice(1).join('，') : '' };
+  if (o.x.length) {
+    if (/^iPhone|App|網站/.test(a)) return { b: `打開${a.split('（')[0]}`, s: '' };
+    const c = uniq((o.n + a).match(/韓國|日本|泰國/g) || []), w = where(o);
+    return { b: /接送/.test(o.n) ? '這些行程可以用' : w === '澳門以外' ? '在澳門以外消費' : `去${w === '海外' && c.length === 1 ? c[0] : w}`, s: o.addr.map(stripAddr).slice(0, 3).join('、') + (n > 3 ? ` 等 ${n} 處` : '') };
+  }
+  if (n > 1 && o.pl.length) { const b = stripAddr(branch(o)), u = /、/.test(b) ? '處' : '間分店'; return { b: `去${S.me ? '最近的' : '其中'}一${u}`, s: `${b}，共 ${n} ${u[0]}`, a: nav }; }
+  const name = /[賞獎]|簽賬/.test(o.n) ? '參與地點' : o.sj || o.n;
+  return { b: `去${name}`, s: (n > 1 ? o.addr.map(stripAddr).join('、') : a) || o.d.map(d => DIST[d].short).join('、') || '地點看官方條款', a: nav };
+}
+function payStep(o) {
+  const app = [...mine().keys()].filter(b => o.el === 'any' || b === o.org).map(b => APPS[b] || '雲閃付')[0] || (o.el === 'any' ? '' : APPS[o.org]) || '銀行 App 或雲閃付';
+  const no = !usable(o), join = p => [no ? '你選的卡可能用不了' : '', p, o.na ? '條款沒有寫明銀聯，付款前先問' : ''].filter(Boolean).join('。');
+  const how = '<button class="sta" type="button" data-act="how">怎樣用</button>', p = o.pay.replace(o.rg ? /，須先報名$/ : /^$/, '');
+  if (/^毋須付款/.test(p)) return { b: '不用付款', s: join(p.replace(/^毋須付款|[（）]/g, '')), no };
+  if (/^任何付款方式/.test(p)) return { b: '付款方式不限', s: join(''), no };
+  if (/^中銀銀聯二維碼$|銀聯二維碼付款$/.test(p)) return { b: `打開${app}，出示銀聯二維碼`, s: join(/^中銀/.test(p) || (myN() && !no && /^境外（含澳門）/.test(p)) ? '' : p), no, a: how };
+  const q = p.replace(/^中銀信用卡（實體卡或手機內的信用卡）$/, '實體卡或手機內的卡都可以').replace(/^境外（含澳門）發行的(62開頭)?銀聯卡：/, (m, k) => k ? '62 開頭的卡，' : '');
+  return { b: o.kd === 'n' ? '申請大豐銀聯卡' : /提款|乘車碼/.test(p + o.pt) ? `用${o.pt}` : `用${o.pt}付款`, s: join(q === o.pt || o.kd === 'n' || /^(所有)?銀聯卡$|^中銀銀聯二維碼、中銀銀聯卡$/.test(q) ? '' : q), no, a: o.qr && !/乘車碼|未支援二維碼/.test(p + o.pt) ? how : '' };
+}
+function stepsOf(x, r) {
+  const o = head(x), L = [], hw = o.hw || '', late = /換券/.test(hw), there = /^現場|提款/.test(hw), whole = /卡買|提款/.test(hw), buy = /買票|卡買/.test(hw);
+  if (GD.none && !wel.hidden && !/^(毋須|任何付款)/.test(o.pay)) L.push({ b: o.el === 'any' ? '先有一張銀聯卡' : `先有一張${bankName(o.org).replace(/（.*?）|澳門分行$|股份有限公司/g, '')}的卡`, s: o.el === 'any' ? `澳門 ${uniq(CLIST.map(c => c.bank)).length} 間銀行有發，先看看有哪些` : '這項只限這間銀行的卡', a: '<button class="sta" type="button" data-gd="cards">看卡</button>' });
+  if (o.rg) { const w = /領券/.test(o.b) ? '領券' : '報名'; L.push({ b: '先' + w, s: '', a: `<a class="sta" href="${esc(safeUrl(o.rg))}" target="_blank" rel="noopener noreferrer">去${w}</a>` }); }
+  const p = placeStep(x, r);
+  if (hw && !late && !there) L.push({ ...hwStep(hw), a: buy && p ? p.a : '' });
+  if (p && !buy) L.push(p);
+  if (there) L.push(hwStep(hw));
+  if (!whole) L.push(payStep(o));
+  if (late) L.push({ b: '付款後換券', s: hw });
+  else if (/折$|^滿.*減|^減|^半價$|^買.送一$|^隨機/.test(o.t || '')) L.push({ b: '看看金額有沒有減', s: '' });
+  else if (/^\d+元$/.test(o.t || '')) L.push({ b: `看看是不是收 ${o.t}`, s: '' });
+  return L;
+}
+const stepsHTML = L => `<ol class="stp">${L.map((t, i) => `<li><i>${i + 1}</i><span><b${t.no ? ' class="no"' : ''}>${esc(t.b)}</b>${t.s ? `<small>${esc(t.s)}</small>` : ''}</span>${t.a || ''}</li>`).join('')}</ol>`;
+function drawGuide() {
+  const sc = SCENES.filter(([k]) => sceneList(k).length), top = (b, skip) => `<header class="wl-t">${b ? `<button class="wl-b" type="button" data-gd="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button>` : '<span class="wl-m">澳門<b>著數</b><small>非官方</small></span>'}<button class="wl-x" type="button" data-gd="close">${skip}</button></header>`;
+  const first = GD.s0 === 1; let h = '';
+  if (GD.s === 1) h = `<div class="wl-p"><img src="img/welcome.webp" alt="">${top(false, '先逛逛')}</div>
+<div class="wl-c"><h1 id="wl-h" tabindex="-1">用銀聯卡，哪裡有得減？</h1><p>${LEAN ? '' : `整理了 ${ALL.length} 項居民用得到的優惠，每週更新。<br>`}${myN() ? '揀一樣，就告訴你去哪間、怎樣付。' : '答兩條，就告訴你去哪間、怎樣付。'}</p>
+<h2>現在想做甚麼？</h2><div class="wl-o">${sc.map(([k, , i]) => `<button type="button" data-gk="${k}">${catImg(i, 34)}<span><b>${sceneName(k)}</b><small>${k === 'go' && !portNow() ? '去香港、台灣和其他地方' : SCSAY[k]}</small></span>${ic('chevron-right', 16, 2.6)}</button>`).join('')}</div></div>`;
+  else if (GD.s === 2) h = `${top(true, '跳過')}<div class="wl-c"><h1 id="wl-h" tabindex="-1">你有哪間銀行的銀聯卡？</h1><p>可以揀幾間。不用輸入卡號，只記在這部手機。</p>
+<div class="wl-k">${[...BANKS, OTHER].map(b => { const on = mine().has(b); return `<button type="button" role="checkbox" aria-checked="${on}" data-gb="${b}">${esc(b === OTHER ? '其他銀行' : bankName(b).replace(/（.*?）|澳門分行$|股份有限公司/g, ''))}<i>${on ? ic('check', 14, 3) : ''}</i></button>`; }).join('')}<button class="non" type="button" data-gd="none">還沒有銀聯卡</button></div></div>
+<footer class="wl-f"><button class="pri" type="button" data-gd="next"${myN() ? '' : ' disabled'}>看去哪間</button></footer>`;
+  else {
+    const L = guideList(), g = L[GD.i % (L.length || 1)], near = GD.k !== 'go', rest = L.map((v, i) => [v, i]).filter(([v]) => v !== g).slice(0, 3);
+    if (!g) h = `${top(first, first ? '去首頁' : '關閉')}<div class="wl-c">${emptyHTML('calendar-x', '這一類今日沒有你的卡用得到的', '可以換一類，或者看看全部優惠。')}</div><footer class="wl-f">${first ? '<button class="sec" type="button" data-gd="again">換一類</button>' : ''}<button class="pri" type="button" data-gd="close">看其他優惠</button></footer>`;
+    else h = `${top(first, first ? '去首頁' : '關閉')}<div class="wl-c wl-a"><p class="wl-q">${catImg(SCENES.find(s => s[0] === GD.k)[2], 26)}${esc(GD.q || `${sceneName(GD.k)}，先看這間`)}${near ? `<button class="nearb" type="button" data-gd="near" aria-pressed="${H.near}">${ic('navigation', 14, 2.4)}離我近</button>` : ''}</p>
+<div class="wl-d"><h1 id="wl-h" tabindex="-1">${esc(g.n)}</h1>${dealOf(g.o)}<p>${esc(g.r ? offText(g.o) : textOf(g.x))}</p>${endBit(g.o)}</div>
+${stepsHTML(stepsOf(g.x, g.r))}${rest.length ? `<h2>也可以去</h2><div class="wl-r">${rest.map(([v, i]) => `<button type="button" data-gi="${i}"><b>${esc(v.n)}</b>${dealOf(v.o)}</button>`).join('')}</div>` : ''}</div><footer class="wl-f"><button class="pri" type="button" data-gd="open">看這項詳情</button></footer>`;
+  }
+  wel.className = 's' + GD.s; wel.innerHTML = h; wel.scrollTop = 0; const c = wel.querySelector('.wl-c'); if (c) c.scrollTop = 0;
+  const t = $('#wl-h'); if (t) t.focus({ preventScroll: true });
+}
+wel.addEventListener('click', e => {
+  const b = e.target.closest('[data-gk],[data-gb],[data-gd],[data-gi]'); if (!b) return;
+  const { gk, gb, gd, gi } = b.dataset;
+  if (gk) { GD.k = gk; GD.i = 0; GD.asked = !myN(); GD.s = myN() ? 3 : 2; drawGuide(); }
+  else if (gi) { GD.i = +gi; drawGuide(); }
+  else if (gb) { pickBank(gb); const y = wel.querySelector('.wl-c').scrollTop; drawGuide(); wel.querySelector('.wl-c').scrollTop = y; const n = wel.querySelector(`[data-gb="${gb}"]`); if (n) n.focus({ preventScroll: true }); }
+  else if (gd === 'next') { GD.none = false; GD.s = 3; drawGuide(); }
+  else if (gd === 'none') { if (myN()) { MY = { b: [], c: [] }; saveMine(); } GD.none = true; GD.s = 3; drawGuide(); }
+  else if (gd === 'back') { if (!guideBack()) closeGuide(); }
+  else if (gd === 'again') { GD.s = 1; drawGuide(); }
+  else if (gd === 'near') { if (H.near) { H.near = false; GD.i = 0; drawGuide(); } else wantNear(() => { H.near = true; GD.i = 0; if (!wel.hidden) drawGuide(); }); }
+  else if (gd === 'cards') closeGuide(() => setTab('card'));
+  else if (gd === 'open') { const L = guideList(), g = L[GD.i % L.length]; closeGuide(() => openPage(g.key)); }
+  else if (gd === 'close') { const say = GD.s0 === 1 && GD.s === 3 && myN(); closeGuide(() => { if (say) toast('credit-card', '已按你的卡整理。要改可按右上角「我的」'); }); }
 });
 addEventListener('keydown', e => {
-  if (tour.hidden) return;
-  if (e.key === 'Escape') { e.stopImmediatePropagation(); endTour(); }
-  else if (e.key === 'ArrowRight') tour.querySelector('[data-t=next]').click();
-  else if (e.key === 'ArrowLeft' && tourI) { tourI--; drawTour(); }
-  else if (e.key === 'Tab') { // keep the focus inside the card
-    const bs = [...tour.querySelectorAll('button')], i = bs.indexOf(document.activeElement);
-    e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+  if (wel.hidden || !dlg.hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeGuide(); }
+  else if (e.key === 'Tab') { // keep the focus inside
+    const bs = [...wel.querySelectorAll('button:not([disabled]),a')], i = bs.indexOf(document.activeElement); if (!bs.length) return;
+    e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1) + bs.length) % bs.length].focus();
   }
 }, true);
-addEventListener('resize', () => { if (!tour.hidden) drawTour(); });
 
 /* ---------- 首頁: every offer findable from one page, like a deals app; the map is one tab of four ---------- */
 const RE_SPA = /水療|SPA|Spa|美容|護理|按摩|Beauty|美甲|髮型|抗衰|護膚/, RE_CASH = /提款|取現|取款|繳費|學費|ATM/;
@@ -1675,7 +1751,7 @@ function heroPlay(on) {
   const b = $('.hs-p'); if (!b) return; b.hidden = CALM || heroN < 2; b.setAttribute('aria-label', heroRest ? '播放精選優惠' : '暫停自動播放');
   b.innerHTML = `<svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true">${heroRest ? '<path d="M1.5 .4v8.2L8.6 4.5z"/>' : '<path d="M1 .5h2.5v8H1zM5.5 .5H8v8H5.5z"/>'}</svg>`;
 }
-const homeIdle = () => TAB === 'home' && !sideOn && !searching && !document.hidden && $('#page').hidden && dlg.hidden && tour.hidden;
+const homeIdle = () => TAB === 'home' && !sideOn && !searching && !document.hidden && $('#page').hidden && dlg.hidden && wel.hidden;
 setInterval(() => {
   const now = Date.now();
   if (CALM || heroRest || heroN < 2) return;
@@ -1812,7 +1888,7 @@ setInterval(() => {
   const k = $('#page').hidden ? TAB : 'page', t = $('#vtip');
   if (k !== VO.k) { hush(); VO.k = k; VO.at = Date.now(); return; }
   const v = VOICE[k]; if (!v || (t && !t.hidden) || (VO.n[k] || 0) >= 2 || !ALL.length) return;
-  if (document.hidden || searching || sideOn || !dlg.hidden || !tour.hidden) { VO.at = Date.now(); return; }
+  if (document.hidden || searching || sideOn || !dlg.hidden || !wel.hidden) { VO.at = Date.now(); return; }
   if (Date.now() - VO.at < (VO.n[k] ? 25000 : v.wait) || Date.now() - VO.touch < 3000) return;
   const ok = v.say(); if (ok === null) VO.n[k] = 9; else if (ok) VO.n[k] = (VO.n[k] || 0) + 1; else VO.at = Date.now() - v.wait + 2500; // no room just now: look again shortly
 }, 700);
@@ -1872,15 +1948,15 @@ const shownKeys = () => { // the rows of the open scene
   if (PART === 'go' && portNow()) { const g = goParts(); return [...g.shops.slice(0, FIRST).map(r => 'o:' + r.o), ...g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(hcKey)]; }
   const l = PART ? sceneList(PART) : []; return l.slice(0, EXP.has(PART) || l.length <= FIRST + 1 ? l.length : FIRST).map(hcKey);
 };
-const partHTML = (k, h2, l, cap, btn = '') => {
+const partHTML = (k, h2, l, cap, btn = '', foot = '') => {
   const all = EXP.has(k) || l.length <= cap + 1;
-  return `<section class="hsec" id="sc-${k}"><h2>${h2}${btn}</h2><div class="hcards">${(all ? l : l.slice(0, cap)).map(cardHTML).join('')}</div>${all ? '' : `<button class="more" type="button" data-expand="${k}">再看 ${l.length - cap} 項</button>`}</section>`;
+  return `<section class="hsec" id="sc-${k}"><h2>${h2}${btn}</h2><div class="hcards">${(all ? l : l.slice(0, cap)).map(cardHTML).join('')}</div>${foot}${all ? '' : `<button class="more" type="button" data-expand="${k}">再看 ${l.length - cap} 項</button>`}</section>`;
 };
 function sceneHTML() {
   const [k, , , en] = SCENES.find(s => s[0] === PART);
   if (k === 'go' && portNow()) return portSecHTML(en);
   return partHTML(k, `${sceneName(k)}<em><span lang="en">${k === 'go' ? 'Travel' : en}</span></em>`, sceneList(k), FIRST,
-    ['eat', 'buy'].includes(k) ? `<button class="nearb" type="button" data-near="${k}" aria-pressed="${H.near}">${ic('navigation', 14, 2.4)}離我近</button>` : '');
+    ['eat', 'buy'].includes(k) ? `<button class="nearb" type="button" data-near="${k}" aria-pressed="${H.near}">${ic('navigation', 14, 2.4)}離我近</button>` : '', guideLine(k));
 }
 function renderSecs() {
   const sc = SCENES.filter(([k]) => sceneList(k).length);
@@ -1932,7 +2008,7 @@ const goRow = x => { const o = head(x); return rowHTML(hcKey(x), o, nameOfItem(x
 const portSeg = () => { const l = portsOn(), n = portNow(); return l.length < 2 ? '' : `<div class="ckseg ptseg" role="group" aria-label="口岸">${l.map(p => `<button type="button" data-port="${p}" aria-pressed="${p === n}">${p}</button>`).join('')}</div>`; };
 function portSecHTML(en) {
   const g = goParts(), n = allIn('go').length;
-  return `<section class="hsec" id="sc-go"><h2>過關前，看一眼<em><span lang="en">${en}</span></em></h2>${portSeg()}<div class="hcards">${g.shops.slice(0, FIRST).map(portRow).join('')}${g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(goRow).join('')}</div>${payLine()}<button class="more" type="button" data-open="p:port">全部 ${n} 項過關優惠</button></section>`;
+  return `<section class="hsec" id="sc-go"><h2>過關前，看一眼<em><span lang="en">${en}</span></em></h2>${portSeg()}<div class="hcards">${g.shops.slice(0, FIRST).map(portRow).join('')}${g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(goRow).join('')}</div>${guideLine('go')}<button class="more" type="button" data-open="p:port">全部 ${n} 項過關優惠</button></section>`;
 }
 function portHTML() {
   const g = goParts(); if (!g.p && !g.rest.length) return '';
@@ -1961,13 +2037,13 @@ const shopName = (r, o) => [r.n === o.n && r.b ? '' : r.n, r.b.replace(/店店$/
 function nearPortHTML(o, name) {
   const at = new Map(); for (const r of PORTS.filter(r => r.o === o.id)) { const k = r['a']; at.has(k) ? at.get(k).ps.push(r.p) : at.set(k, { ...r, ps: [r.p] }); }
   const n = portNow(), L = [...at.values()].sort((a, b) => (b.n === name) - (a.n === name) || b.ps.includes(n) - a.ps.includes(n)); if (!L.length) return '';
-  const map = a => IOS ? `https://maps.apple.com/?q=${encodeURIComponent(a)}` : ANDROID ? `geo:0,0?q=${encodeURIComponent(a)}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
-  return `<section><h2>口岸附近的店<em>${L.length}</em></h2>${L.map(r => `<div class="psh"><span><b>${esc(shopName(r, o))}</b><small>${esc(r.ps.join('、'))} · ${esc(r.w)}</small>${r.v ? `<small class="ok">${fmt(r.v)}實測可用</small>` : ''}</span><button type="button" data-copy="${esc(r.a)}" aria-label="複製地址">${ic('copy', 19, 2.1)}</button><a href="${esc(map(r.a))}"${ANDROID ? '' : ' target="_blank" rel="noopener noreferrer"'} aria-label="在地圖打開">${ic('map-pin', 19, 2.1)}</a></div>`).join('')}</section>`;
+  return `<section><h2>口岸附近的店<em>${L.length}</em></h2>${L.map(r => `<div class="psh"><span><b>${esc(shopName(r, o))}</b><small>${esc(r.ps.join('、'))} · ${esc(r.w)}</small>${r.v ? `<small class="ok">${fmt(r.v)}實測可用</small>` : ''}</span><button type="button" data-copy="${esc(r.a)}" aria-label="複製地址">${ic('copy', 19, 2.1)}</button><a href="${esc(mapHref(r.a))}"${outTo} aria-label="在地圖打開">${ic('map-pin', 19, 2.1)}</a></div>`).join('')}</section>`;
 }
 
 /* ---------- 怎樣付款: for someone who has never shown a UnionPay code. The app is the one of the visitor's own bank ---------- */
 const APPS = { 中銀: '澳門中銀手機銀行', 工銀: '工銀澳門手機銀行', 大豐: '豐付寶', 大西洋: 'BNU Pay', 國際: '國際付', 滙豐: '滙豐流動理財' };
 const myApps = () => uniq([...mine().keys()].map(b => APPS[b] || '雲閃付'));
+const guideLine = k => `<button class="payl" type="button" data-guide="${k}">${ic('compass', 18, 2.2)}<span>不知去哪間？</span><b>帶我去一間</b></button>`;
 const payLine = () => { const a = myApps(); return `<button class="payl" type="button" data-act="how">${ic('qr-code', 18, 2.2)}<span>${a.length ? `打開${esc(a[0])}，出示銀聯二維碼` : '付款時出示銀聯二維碼'}</span><b>怎樣用</b></button>`; };
 function openHow() {
   const a = myApps(), all = `<dl class="apl">${Object.entries(APPS).map(([b, n]) => `<dt>${esc(b)}</dt><dd>${esc(n)}</dd>`).join('')}<dt>其他</dt><dd>雲閃付</dd></dl>`;
@@ -2153,19 +2229,17 @@ let pageKey = ''; const PGY = {};
 function groupPageHTML(x) { // a merged card: what they share, then each place, nearest first when the position is known
   const o = head(x), name = nameOfItem(x), sc = SCENES.find(s => s[0] === o.sc), ends = uniq(x.members.map(m => m.e));
   const all = k => x.members.every(m => m[k] === o[k]) && o[k], note = sharedNote(x.members); // only what holds for every place
-  const facts = [...(all('hw') ? [['怎樣拿', o.hw]] : []), ['活動期', ends.length === 1 ? periodText({ ...o, s: '' }) : '各店不同'], ['付款', payFact(o)], ...(note.length ? [['留意', note.join('；')]] : [])];
+  const facts = [['活動期', ends.length === 1 ? periodText({ ...o, s: '' }) : '各店不同'], ...(note.length ? [['留意', note.join('；')]] : [])];
   const row = m => `<button class="crow" type="button" data-open="o:${esc(m.id)}"><span><b>${esc(m.n)}</b><small>${esc([S.me && nearOf(m) < 1e8 ? distText(nearOf(m)) : '', m.x.length ? where(m) : spotText(m, true)].filter(Boolean).join(' · '))}</small></span>${ic('chevron-right', 16, 2.6)}</button>`;
   const v = venuesOf(x), sets = v.length > 1 && !o.x.length ? [...by(x.members, m => (m.resorts[0] || m.v).replace(/酒店$/, ''))] : [[o.x.length ? '適用商戶' : v.length ? '適用項目' : '適用商戶', x.members]];
   if (S.me) sets.forEach(q => q[1].sort((a, b) => nearOf(a) - nearOf(b)));
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b><button type="button" data-pg="fav" aria-pressed="${isFav(x.key)}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" data-g="1" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><h1>${esc(name)}</h1><p class="pgsub">${esc([spotText(x), sc && sc[1]].filter(Boolean).join(' · '))}</p></div>
-<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(textOf(x))}</p></div><dl>${facts.map(([k, t]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(t)}${k === '付款' ? payMine(o) : ''}</dd>`).join('')}</dl></section>
+<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(textOf(x))}</p>${payMine(o)}</div>${stepsHTML(stepsOf(all('hw') ? x : { ...x, members: [{ ...o, hw: '' }, ...x.members.slice(1)] }))}<dl>${facts.map(([k, t]) => `<dt>${k}</dt><dd>${esc(t)}</dd>`).join('')}</dl></section>
 ${sets.length > 1 ? `<section class="folds">${sets.map(([t, l]) => foldHTML(`g:${x.key}:${t}`, `${esc(t)}<em>${l.length}</em>`, `<div class="crows">${l.map(row).join('')}</div>`, 'big')).join('')}</section>`
     : sets.map(([t, l]) => `<section><h2>${esc(t)}<em>${l.length}</em></h2><div class="crows">${l.slice(0, l.length > 7 ? 5 : 7).map(row).join('')}</div>${l.length > 7 ? foldHTML(`g:${x.key}`, `其餘 ${l.length - 5} 間`, `<div class="crows">${l.slice(5).map(row).join('')}</div>`) : ''}</section>`).join('')}
 <p class="note">由${esc(o.orgFull || o.org)}發起。點每間可看地址和官方條款；簡介為自行整理的要點，以官方條款為準。</p></div>`;
 }
-const howBtn = o => o.qr ? '<button class="howl" type="button" data-act="how">怎樣用</button>' : '';
-const regBtn = o => o.rg ? `<a class="act" href="${esc(safeUrl(o.rg))}" target="_blank" rel="noopener noreferrer">${ic('ticket', 17, 2.3)}${/領券/.test(o.b) ? '先領券' : '先報名'}</a>` : '';
 function dayPill(o) {
   const w = offToday(o), d = o.wd ? daysText(o) : '';
   return w === 'nh' ? '<span class="wd off">今日假期，未必適用</span>' : w ? `<span class="wd off">今日不適用${d ? ` · ${d}` : ''}</span>` : o.hr && hourNow() < o.hr[0] ? `<span class="wd off">${hourText(o.hr[0])}起</span>` : d ? `<span class="wd">今日可用 · ${d}</span>` : '';
@@ -2174,22 +2248,20 @@ function pageHTML(x, shop = '') { // shop: opened from a shop near a port, the p
   if (x.mg && x.members) return groupPageHTML(x);
   const o = head(x), tile = tileOf(o), name = shop || nameOfItem(x);
   const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
-  const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o))) : o.addr.length ? stripAddr(branch(o)) : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
   const note = sharedNote(x.members || [o]);
-  const nearPort = nearPortHTML(o, shop), facts = [...(o.hw ? [['怎樣拿', o.hw]] : []), ['活動期', periodText(o) + exceptText(o)], ...(limText(o) ? [['次數', limText(o)]] : []), ['付款', payFact(o)], ...(note.length ? [['留意', note.join('；')]] : []), ...(o.addr.length > 1 || x.members || nearPort ? [] : [['地點', addr]])];
+  const nearPort = nearPortHTML(o, shop), facts = [['活動期', periodText(o) + exceptText(o)], ...(limText(o) ? [['次數', limText(o)]] : []), ...(note.length ? [['留意', note.join('；')]] : [])];
   const li = (t, own) => `<li>${esc(t)}${own ? `<small>${esc(own)}</small>` : ''}</li>`;
   const shops = x.members ? x.members.map(m => [shopsText([m], shared), ownNote(m, note)]).sort((a, b) => !!b[1] - !!a[1]).map(a => li(...a)) : o.addr.length > 1 ? o.addr.map(a => li(stripAddr(a))) : [];
   const mine = m => m !== o && !(x.members || []).includes(m) && isPick(m) && usable(m), hour = m => o.pl.some(i => m.pl.includes(i));
   const near = arrange(ALL.filter(m => mine(m) && !m.x.length && hour(m)).sort(byValue));
   const around = near.length >= 2 ? near : arrange(ALL.filter(m => mine(m) && (o.x.length ? m.x.length && !(o.mg && m.mg === o.mg && m.t === o.t) : m.d.some(d => o.d.includes(d)))).sort(byValue));
-  const canMap = o.pl.length || o.d.length, nav = navLink(o, 'act');
+  const canMap = o.pl.length || o.d.length;
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b>
 <button type="button" data-pg="fav" aria-pressed="${isFav(hcKey(x))}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><h1>${esc(name)}</h1><p class="pgsub">${esc([areaText(o), TILES.find(t => t[0] === tile)?.[1] || (o.cat === '其他' ? '' : o.cat)].filter(Boolean).join(' · '))}</p></div>
-<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p>${dayPill(o)}</div>
-<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}${k === '付款' ? howBtn(o) + payMine(o) : ''}</dd>`).join('')}</dl>
-${o.rg || nav || canMap ? `<div class="acts">${regBtn(o)}${nav}${canMap ? `<button class="act" type="button" data-pg="map">${ic('map-pin', 17, 2.4)}地圖上看</button>` : ''}</div>` : ''}
-<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a>${usedBtn(o)}</section>
+<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p>${dayPill(o)}${payMine(o)}</div>
+${stepsHTML(stepsOf(x, shop ? PORTS.find(r => r.o === o.id && r.n === shop) : null))}<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+<div class="two">${canMap ? `<button class="go" type="button" data-pg="map">${ic('map-pin', 16, 2.3)}地圖上看</button>` : ''}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div>${usedBtn(o)}</section>
 ${nearPort}${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.slice(0, shops.length > 4 ? 3 : 4).join('')}</ul>${shops.length > 4 ? foldHTML('b:' + hcKey(x), `其餘 ${shops.length - 3} 間`, `<ul class="pgl">${shops.slice(3).join('')}</ul>`) : ''}</section>` : ''}
 ${around.length ? `<section><h2>${o.x.length ? '澳門以外還可以用' : near.length >= 2 ? '同一地點還有' : '附近還有'}</h2><div class="hcards">${around.slice(0, 3).map(cardHTML).join('')}</div></section>` : ''}
 <p class="note">由${esc(o.orgFull || o.org)}發起。簡介為自行整理的要點，名額、時段和細則以官方條款為準。</p></div>`;
@@ -2225,7 +2297,9 @@ function closePage(fromPop, then) {
 }
 addEventListener('popstate', () => {
   if (skipPop) { skipPop--; return; }
-  if (!(history.state && history.state.dl)) { if (!dlg.hidden) { closeDlg(true); return; } if (!tour.hidden) { endTour(true); return; } }
+  if (!(history.state && history.state.dl)) { if (!dlg.hidden) { closeDlg(true); return; } }
+  if (welOff) { const f = welOff; welOff = null; f(); return; }
+  if (!wel.hidden) { if (guideBack()) welPush(); else closeGuide(null, true); return; }
   const k = history.state && history.state.pg, sd = !!(history.state && history.state.sd);
   if ((k || history.state && history.state.hs) && afterPop) { history.back(); return; } // leaving a page opened from another page: step past them all
   if (sd && afterPop) { closeSide(true); history.back(); return; }
@@ -2454,7 +2528,7 @@ ${USED.length ? `<button class="card mwe usm" type="button" data-open="p:used"><
 <h2 class="tsub">收藏<small>只存在這部手機</small></h2>${live.sort((a, b) => leftOf(a) - leftOf(b)).map(x => `<div class="fv">${cardHTML(x)}${remindHTML(x)}</div>`).join('')}
 ${keys.length ? '' : `<div class="card fnone">${ic('bookmark', 20, 2)}<p>看到喜歡的優惠，按右上角的書籤就會存到這裡，快結束時提醒你。</p></div>`}
 ${gone.length ? `<h2 class="tsub">已結束或已下架</h2><div class="card">${gone.map(k => `<div class="row gone"><span class="rt"><span class="tt">${esc(FAV[k].n)}</span></span><button type="button" data-unfav="${esc(k)}">移除</button></div>`).join('')}</div>` : ''}
-<h2 class="tsub">其他</h2><div class="card">${row('data-act="about"', '關於本網站', `個人整理，非官方網站${up ? ` · 資料更新至 ${up}` : ''}`)}${row('data-act="tour"', '使用教學', '')}${standalone ? '' : row('data-act="install"', '加到主畫面', '')}</div></div>`;
+<h2 class="tsub">其他</h2><div class="card">${row('data-act="about"', '關於本網站', `個人整理，非官方網站${up ? ` · 資料更新至 ${up}` : ''}`)}${row('data-act="guide"', '帶我走一次', '答兩條，告訴你去哪間、怎樣付')}${standalone ? '' : row('data-act="install"', '加到主畫面', '')}</div></div>`;
 }
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function openInstall() {
@@ -2468,10 +2542,10 @@ const TABEL = { home: 'home', all: 'alls', card: 'cardp' }; // the map has no pa
 function refreshTabs() { if (!ALL.length) return; if (TAB === 'home') { renderTop(); renderFeed(); } else if (TAB === 'all') renderAll(); else if (TAB === 'card') renderCards(); if (pageKey) openPage(pageKey, false); }
 // only the top layer can be reached: a page covers everything, the side window everything but a page
 function veil() {
-  const pg = $('#page'), page = !!pg && !pg.hidden, box = !dlg.hidden, over = page || sideOn || box, set = (i, v) => { const e = document.getElementById(i); if (e) e.inert = v; };
+  const pg = $('#page'), page = !!pg && !pg.hidden, box = !dlg.hidden, guide = !wel.hidden, over = page || sideOn || box || guide, set = (i, v) => { const e = document.getElementById(i); if (e) e.inert = v; };
   for (const i of [...Object.values(TABEL), 'tabs', 'edge']) set(i, over);
   for (const i of ['map', 'attr', 'top', 'sheet', 'strip', 'locate', 'tolist']) set(i, over || TAB !== 'map');
-  set('side', page || box); set('page', box);
+  set('side', page || box || guide); set('page', box || guide); set('wel', box);
 }
 const refocus = e => { if (e && e !== document.body && e.isConnected) e.focus({ preventScroll: true }); };
 let pageFrom = null, sideFrom = null;
@@ -2506,7 +2580,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button[data-tab]');
   if (t && searching && t.dataset.tab !== TAB && history.state && history.state.hs && !history.state.pg) { afterPop = () => setTab(t.dataset.tab); leaveSearch(); return; }
   if (t) { closePage(false, () => { if (t.dataset.tab === TAB && TABEL[TAB]) { if (searching) leaveSearch(); else $('#' + TABEL[TAB]).scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); } else setTab(t.dataset.tab); }); return; }
-  const b = e.target.closest('[data-side=on],[data-jump],[data-expand],[data-near],[data-mb],[data-mc],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-lp],[data-ck],[data-gs],[data-cb],[data-port],[data-use],[data-urm],[data-copy]');
+  const b = e.target.closest('[data-side=on],[data-jump],[data-guide],[data-expand],[data-near],[data-mb],[data-mc],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-lp],[data-ck],[data-gs],[data-cb],[data-port],[data-use],[data-urm],[data-copy]');
   if (!b) { if (dropOpen && !e.target.closest('#hbar')) { dropOpen = ''; $('#hbar').innerHTML = barHTML(); } return; }
   const d = b.dataset;
   if (d.open) { openPage(d.open); return; }
@@ -2521,7 +2595,8 @@ document.addEventListener('click', e => {
   if (d.copy) { copyText(d.copy, '已複製地址'); return; }
   if (d.urm) { USED.splice(+d.urm, 1); saveUsed(); openPage(pageKey, false); return; }
   if (d.side) { openSide(); return; }
-  if (d.jump) { if (b.id === 'htip') hideTip(); pickScene(d.jump); return; }
+  if (d.jump) { if (b.id === 'htip') { hideTip(); openGuide(d.jump, b.textContent); } else pickScene(d.jump); return; }
+  if (d.guide) { openGuide(d.guide); return; }
   if (d.expand) { EXP.add(d.expand); const s = $('#sc-' + d.expand), n = s.querySelectorAll('.mc').length; renderSecs(); const f = $('#sc-' + d.expand).querySelectorAll('.mc')[n]; if (f) f.focus({ preventScroll: true }); return; }
   if (d.mc || d.mb !== undefined) { // a card or a bank ticked; the page is drawn again and the finger's place kept
     if (d.mc) pickCard(d.mc); else if (d.mb) pickBank(d.mb); else { MY = { b: [], c: [] }; saveMine(); }
@@ -2574,7 +2649,7 @@ document.addEventListener('click', e => {
   else if (d.hmore !== undefined) { FEEDN += 20; renderFeed(); return; }
   FEEDN = 20; renderFeed(); $('#home').scrollTop = 0;
 });
-addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !$('#page').hidden && tour.hidden && dlg.hidden) { e.preventDefault(); closePage(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !$('#page').hidden && wel.hidden && dlg.hidden) { e.preventDefault(); closePage(); } });
 
 boot();
 })();
