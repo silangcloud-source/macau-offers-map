@@ -7,7 +7,8 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:甜蜜蜜咖啡美食優惠12月31日結束
-DESCRIPTION:消費滿MOP100即免費享用指定小食一件
+DESCRIPTION:單筆滿MOP100送小食一件：春卷、咖喱角或炸洋
+ 蔥
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2061.html
 BEGIN:VALARM
 ACTION:DISPLAY

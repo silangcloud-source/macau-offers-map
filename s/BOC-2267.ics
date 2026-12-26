@@ -7,8 +7,8 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:FRITES優惠12月31日結束
-DESCRIPTION:午市單點及週日至四晚市單點8折，午市套餐85
- 折，Happy Hour精選飲品半價；只限堂食
+DESCRIPTION:週一至五午市、週日至四晚市單點8折；週一至
+ 五午市套餐85折
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2267.html
 BEGIN:VALARM
 ACTION:DISPLAY

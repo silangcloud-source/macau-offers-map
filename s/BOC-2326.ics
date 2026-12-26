@@ -7,7 +7,7 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:蒲點優惠12月31日結束
-DESCRIPTION:餐飲項目及活動門票可享9折優惠
+DESCRIPTION:餐飲及活動門票9折（只限單點原價項目）
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2326.html
 BEGIN:VALARM
 ACTION:DISPLAY

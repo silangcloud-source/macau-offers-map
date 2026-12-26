@@ -221,7 +221,7 @@ function glyphOf(o) {
   const t = o.n + ' ' + o.b; for (const [re, g] of GLYPH) if (re.test(t)) return g;
   return CATI[o.cat] || 'sparkles';
 }
-const payNote = o => o.el !== 'boc' || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
+const payNote = o => o.el !== 'boc' || !!o.kd || !usable(o); // 中銀二維碼 is the rule: only exceptions are worth a word
 const dateNote = o => o.e < '9999' && (o.left <= SOON || o.e !== BATCH || (o.s && o.s > TODAY));
 const band = o => !PHOTOS_ON ? '' : `<span class="hph ph0" aria-hidden="true">${ic(glyphOf(o), 34, 1.8)}</span>`;
 const hotB = o => o.hot ? '<i class="hot">HOT</i>' : '';
@@ -234,7 +234,7 @@ function tagHTML(o) {
 }
 const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length) ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>`
   : '';
-const payBit = o => o.el !== 'boc' || !usable(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
+const payBit = o => payNote(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
 function metaHTML(o, place) {
   const w = whenHTML(o), d = S.me && o.pl.length && S.sel && !isColl(S.sel) ? far(o, S.me) : 1e9;
   // no place line in a row: the area is already chosen, and one resort's name misled for chains (鉅記餅家 in 國際機場 said 上葡京); 地點 is in the opened offer
@@ -354,7 +354,7 @@ function hcHTML(x) {
   const name = x.members ? `${o.v} · ${x.members.length} ${x.members.every(m => m.cat === '美食') ? '間餐廳' : '間商戶'}` : o.n;
   const pl = x.members ? (o.resorts[0] || o.d.map(d => DIST[d].short)[0] || o.v) : placeOf(o);
   const ph = photoHTML(x, 'hph') || band(o);
-  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${o.el !== 'boc' || !usable(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
+  return `<button class="hc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}" type="button" data-hc="${esc(hcKey(x))}" aria-expanded="false">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${esc(name)}</b>${payNote(o) ? `<em class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</em>` : ''}</button>`;
 }
 // The card floating over the map for a tapped dot: enough to decide without opening the list —
 // what you get, which card pays, until when, and the official terms.
@@ -373,6 +373,9 @@ function shopsText(members, shared) { // 百話廊（地舖）、盛焰（GM層�
     return m.n + (rest && rest.length <= 12 ? `（${rest}）` : '');
   }).join('、');
 }
+const bitsOf = m => (m.nb || '').split('；').filter(Boolean);
+const sharedNote = l => bitsOf(l[0]).filter(t => l.every(m => bitsOf(m).includes(t))); // the catches that hold for every place; the rest go beside the place itself
+const ownNote = (m, shared) => bitsOf(m).filter(t => !shared.includes(t)).join('；');
 const periodText = o => o.e >= '9999' ? '長期' : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
 const runBy = o => o.k === 'free' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
 const payMine = o => { const l = o.el !== 'any' && usable(o) && mine().get(o.org); return l ? `<span class="okc">${ic('check', 14, 3)}你的${esc(l.find(c => okFor(o, c)).n)}可用</span>` : ''; };
@@ -2023,7 +2026,8 @@ function wantNear(then) {
 let pageKey = ''; const PGY = {};
 function groupPageHTML(x) { // a merged card: what they share, then each place, nearest first when the position is known
   const o = head(x), name = nameOfItem(x), sc = SCENES.find(s => s[0] === o.sc), ends = uniq(x.members.map(m => m.e));
-  const facts = [['活動期', ends.length === 1 ? periodText({ ...o, s: '' }) : '各店不同'], ['付款', payFact(o)]];
+  const all = k => x.members.every(m => m[k] === o[k]) && o[k], note = sharedNote(x.members); // only what holds for every place
+  const facts = [...(all('hw') ? [['怎樣拿', o.hw]] : []), ['活動期', ends.length === 1 ? periodText({ ...o, s: '' }) : '各店不同'], ['付款', payFact(o)], ...(note.length ? [['留意', note.join('；')]] : [])];
   const row = m => `<button class="crow" type="button" data-open="o:${esc(m.id)}"><span><b>${esc(m.n)}</b><small>${esc([S.me && nearOf(m) < 1e8 ? distText(nearOf(m)) : '', m.x.length ? where(m) : spotText(m, true)].filter(Boolean).join(' · '))}</small></span>${ic('chevron-right', 16, 2.6)}</button>`;
   const v = venuesOf(x), sets = v.length > 1 && !o.x.length ? [...by(x.members, m => (m.resorts[0] || m.v).replace(/酒店$/, ''))] : [[o.x.length ? '適用商戶' : v.length ? '適用項目' : '適用商戶', x.members]];
   if (S.me) sets.forEach(q => q[1].sort((a, b) => nearOf(a) - nearOf(b)));
@@ -2045,8 +2049,10 @@ function pageHTML(x, shop = '') { // shop: opened from a shop near a port, the p
   const o = head(x), tile = tileOf(o), name = shop || nameOfItem(x);
   const shared = x.members ? sharedAddr(x.members.flatMap(m => m.addr)) : '';
   const addr = o.x.length ? (o.addr.join('；') || where(o)) : o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o))) : o.addr.length ? stripAddr(branch(o)) : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
-  const nearPort = nearPortHTML(o, shop), facts = [['活動期', periodText(o) + exceptText(o)], ...(limText(o) ? [['次數', limText(o)]] : []), ['付款', payFact(o)], ...(o.addr.length > 1 || x.members || nearPort ? [] : [['地點', addr]])];
-  const shops = x.members ? shopsText(x.members, shared).split('、') : o.addr.length > 1 ? o.addr.map(stripAddr) : [];
+  const note = sharedNote(x.members || [o]);
+  const nearPort = nearPortHTML(o, shop), facts = [...(o.hw ? [['怎樣拿', o.hw]] : []), ['活動期', periodText(o) + exceptText(o)], ...(limText(o) ? [['次數', limText(o)]] : []), ['付款', payFact(o)], ...(note.length ? [['留意', note.join('；')]] : []), ...(o.addr.length > 1 || x.members || nearPort ? [] : [['地點', addr]])];
+  const li = (t, own) => `<li>${esc(t)}${own ? `<small>${esc(own)}</small>` : ''}</li>`;
+  const shops = x.members ? x.members.map(m => [shopsText([m], shared), ownNote(m, note)]).sort((a, b) => !!b[1] - !!a[1]).map(a => li(...a)) : o.addr.length > 1 ? o.addr.map(a => li(stripAddr(a))) : [];
   const mine = m => m !== o && !(x.members || []).includes(m) && isPick(m) && usable(m), hour = m => o.pl.some(i => m.pl.includes(i));
   const near = arrange(ALL.filter(m => mine(m) && !m.x.length && hour(m)).sort(byValue));
   const around = near.length >= 2 ? near : arrange(ALL.filter(m => mine(m) && (o.x.length ? m.x.length && !(o.mg && m.mg === o.mg && m.t === o.t) : m.d.some(d => o.d.includes(d)))).sort(byValue));
@@ -2058,7 +2064,7 @@ function pageHTML(x, shop = '') { // shop: opened from a shop near a port, the p
 <dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}${k === '付款' ? howBtn(o) + payMine(o) : ''}</dd>`).join('')}</dl>
 ${o.rg || nav || canMap ? `<div class="acts">${regBtn(o)}${nav}${canMap ? `<button class="act" type="button" data-pg="map">${ic('map-pin', 17, 2.4)}地圖上看</button>` : ''}</div>` : ''}
 <a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a>${usedBtn(o)}</section>
-${nearPort}${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.slice(0, shops.length > 4 ? 3 : 4).map(t => `<li>${esc(t)}</li>`).join('')}</ul>${shops.length > 4 ? foldHTML('b:' + hcKey(x), `其餘 ${shops.length - 3} 間`, `<ul class="pgl">${shops.slice(3).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`) : ''}</section>` : ''}
+${nearPort}${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.slice(0, shops.length > 4 ? 3 : 4).join('')}</ul>${shops.length > 4 ? foldHTML('b:' + hcKey(x), `其餘 ${shops.length - 3} 間`, `<ul class="pgl">${shops.slice(3).join('')}</ul>`) : ''}</section>` : ''}
 ${around.length ? `<section><h2>${o.x.length ? '澳門以外還可以用' : near.length >= 2 ? '同一地點還有' : '附近還有'}</h2><div class="hcards">${around.slice(0, 3).map(cardHTML).join('')}</div></section>` : ''}
 <p class="note">由${esc(o.orgFull || o.org)}發起。簡介為自行整理的要點，名額、時段和細則以官方條款為準。</p></div>`;
 }

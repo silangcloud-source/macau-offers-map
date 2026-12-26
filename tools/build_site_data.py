@@ -36,6 +36,8 @@ AWAY = ['內地', '香港', '台灣', '海外']  # offers used outside Macau: li
 SCENES = {'每天': 'day', '食飯': 'eat', '日用': 'buy', '過關': 'go', '週末': 'fun', '聚餐': 'meal'}
 BANKS = ['中銀', '工銀', '大豐', '大西洋', '國際', '滙豐']  # the short names the page uses; 「限銀行」 takes them, for an offer that several banks' cards can use but not all
 # 不適用: when an offer does not run, parts joined with 、: 公眾假期 | 公眾假期及前夕 | 星期一 … 星期日 | 2027-02-05~2027-02-14 | 2026-12-31. 時段: from-to in whole hours, 21-24.
+# words that make a reader guess: what is 指定? how much is 最高? The official page usually says; if it does not, tell people to ask the shop
+VAGUE, vague = re.compile(r'尊享|獲享|獲贈|禮遇|低至.{1,3}折優惠|^(?!.*(滿|隨機)).*最高立減|指定(產品|商品|飲品|小食|甜品|服務)(?!.*先問)(?!優惠價)'), []
 OFF = re.compile(r'公眾假期(及前夕)?|星期[日一二三四五六]|\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?')
 ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'} | set(AWAY)
 def is_date(v):
@@ -69,6 +71,9 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
         if not OFF.fullmatch(t): bad.append(f'{at}: 「不適用」 "{t}" is not one of the forms in tools/build_site_data.py')
     if d.get('時段') and not re.fullmatch(r'\d{1,2}-\d{1,2}', d['時段']): bad.append(f'{at}: 「時段」 must look like 21-24')
     if set(filter(None, d.get('限銀行', '').split('、'))) - set(BANKS): bad.append(f'{at}: 「限銀行」 takes {"、".join(BANKS)}')
+    for k, n in (('一句話簡介', 90), ('怎樣拿', 60), ('留意', 45)):  # one glance each; longer ones belong on the official page
+        if len(d.get(k) or '') > n: bad.append(f'{at}: 「{k}」 is {len(d[k])} characters, at most {n}')
+    if VAGUE.search(d.get('一句話簡介', '')): vague.append(f'{d.get("來源ID")} {d.get("活動名")}: {d["一句話簡介"]}')
     key = (d.get('官方鏈接'), d.get('活動名'), d.get('地點／地址'))
     if key in seen: bad.append(f'{at}: same offer as an earlier row')
     seen.add(key)
@@ -201,6 +206,8 @@ def tag_of(s, name=''):
     m = re.search(r'(\d+)\D{0,3}(?:餐飲)?(?:消費|現金|購物)?(?:券|禮券)', t)
     if m and re.search(r'送|享|獲|贈|領', t):
         th = re.search(r'滿\s*(\d+)', t)
+        again = re.search(r'再滿\s*(\d+)', t)  # the voucher needs a second bill: count both
+        if th and again: return f'送{m.group(1)}券', round(100 * int(m.group(1)) / (int(th.group(1)) + int(again.group(1))))
         return f'送{m.group(1)}券', (round(100 * int(m.group(1)) / int(th.group(1))) if th and int(th.group(1)) > int(m.group(1)) else None)
     m = re.search(r'送\s*(\d+)[^，；。\d]{0,10}?(券|推廣錢)', t)  # 送200銀河度假餐飲券, 送300推廣錢
     if m: return f'送{m.group(1)}' + ('券' if m.group(2) == '券' else ''), None
@@ -232,6 +239,13 @@ def off_of(t, wd):
     bo = [(x.split('~') * 2)[:2] for x in T if x[:2] == '20']
     if bo: out['bo'] = bo
     return out
+def last_day(r):
+    """an offer that is off on its last days really ends before them: 「至12月31日，12月31日除外」 would only confuse"""
+    import datetime as D
+    while r.get('bo') and any(a <= r['e'] <= b for a, b in r['bo']):
+        a = next(a for a, b in r['bo'] if a <= r['e'] <= b); r['bo'] = [x for x in r['bo'] if x[0] != a]
+        r['e'] = str(D.date.fromisoformat(a) - D.timedelta(1))
+    if r.get('bo') == []: del r['bo']
 def limits_of(t):
     """how many times one person can use it: d a day, w a week, m a month, t in all; from 每日2次, 每週限1次, 每月最多2次, 期內4次"""
     out = {}
@@ -246,6 +260,7 @@ def pay_of(p):
     if '銀聯' not in p and '中銀' not in p:  # the bank's terms name its own cards, not UnionPay
         m = re.search(r'大豐|大西洋|工銀|國際銀行|滙豐', p)
         if m: return 'bank', m.group(0) + ('信用卡' if '信用卡' in p else '卡')
+    if '中銀' in p and kind_needed(p) == 'c': return 'boc', '中銀信用卡'
     if '中銀' in p:
         return 'boc', '中銀二維碼或卡' if '二維碼' in p and '卡' in p.replace('二維碼', '') and '用銀聯二維碼' not in p else '中銀卡' if '二維碼' not in p else '中銀二維碼'
     if re.search(r'大豐|豐付寶', p): return 'bank', '新申請大豐卡' if '新申請' in p else '大豐銀聯卡'
@@ -338,6 +353,7 @@ for d in D:
             **({'sc': SCENES[d['場景']]} if d.get('場景') else {}), **({'mg': d['合併']} if d.get('場景') and d.get('合併') else {}),
             **off_of(str(d.get('不適用') or ''), days_of(summ)), **({'hr': [int(x) for x in d['時段'].split('-')]} if d.get('時段') else {}),
             **({'lim': limits_of(summ + '；' + str(d['備註']))} if d['類別'] != '日常優惠·不限付款' and limits_of(summ + '；' + str(d['備註'])) else {}),
+            **({'hw': d['怎樣拿']} if d.get('怎樣拿') else {}), **({'nb': d['留意']} if d.get('留意') else {}),
             **({'rg': d['登記']} if d.get('登記') else {}), **({'bk': d['限銀行'].split('、')} if d.get('限銀行') else {}),
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name), **({'na': 1} if d['類別'] == '銀行優惠·未寫明銀聯' else {}),
             # offers for the holders of one card only (ids in data/cards.json)
@@ -346,6 +362,7 @@ for d in D:
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…); rank.apply below adds the really big savings
             'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 0,
         })
+for r in rows: last_day(r)
 rank.apply(rows)  # what to recommend: tools/rank.py
 # one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
 VG = collections.defaultdict(list)
@@ -408,6 +425,7 @@ made['friday.ics'] = '\r\n'.join(map(fold, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'P
 for f in os.listdir(OUT_S):
     if f not in made and re.fullmatch(r'[A-Za-z0-9_-]+\.(html|ics)', f): os.remove(f'{OUT_S}/{f}')
 for f, t in made.items(): open(f'{OUT_S}/{f}', 'w', encoding='utf-8', newline='').write(t)
+if vague: print(f'{len(vague)} unclear texts (say what, how much, or 「先問店員」):'); print('\n'.join('  ' + v for v in vague))
 print('share pages', sum(f.endswith('.html') for f in made), 'calendar files', sum(f.endswith('.ics') for f in made))
 
 # ---------- 最新活動: the day an offer became news (it began, or it was first listed here while still fresh) ----------

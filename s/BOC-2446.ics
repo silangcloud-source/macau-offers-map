@@ -7,7 +7,7 @@ DTSTAMP:20270427T000000Z
 DTSTART:20270427T100000
 DTEND:20270427T101500
 SUMMARY:德川日本料理優惠4月30日結束
-DESCRIPTION:9折（午市套餐、特價餐及酒精飲品除外）
+DESCRIPTION:堂食9折（午市套餐、特價餐及酒類除外）
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2446.html
 BEGIN:VALARM
 ACTION:DISPLAY

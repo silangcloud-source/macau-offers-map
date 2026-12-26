@@ -7,7 +7,8 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:英皇鐘錶珠寶優惠12月31日結束
-DESCRIPTION:精選珠寶首飾低至88折
+DESCRIPTION:GIA鑽飾、K金、定價足金及鉑金88折（只限正價
+ 貨）
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2369.html
 BEGIN:VALARM
 ACTION:DISPLAY

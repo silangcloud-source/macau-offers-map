@@ -7,8 +7,8 @@ DTSTAMP:20261224T000000Z
 DTSTART:20261224T100000
 DTEND:20261224T101500
 SUMMARY:搭公巴優惠12月27日結束
-DESCRIPTION:逢週五至日，乘車碼付車資滿MOP3隨機減最高MOP
- 2，每日2次
+DESCRIPTION:逢週五至日，用乘車碼搭公巴滿MOP3，隨機減最
+ 高MOP2
 URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_bus.html
 BEGIN:VALARM
 ACTION:DISPLAY

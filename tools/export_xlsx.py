@@ -25,9 +25,9 @@ for o in data['offers']:
     place = '、'.join(o.get('x') or []) or ('全澳' if o['all'] else '網上' if o['web'] else '、'.join(o['d'])) or '見官方頁'
     parts = place.split('、')
     if len(parts) > 1 and len(place) > 14 and not o.get('x'): place = f'{parts[0]} 等{len(parts)}區'
-    offers.append([o['n'], o['b'], o['cat'], place, o['pt'], o['orgFull'], None if o['e'].startswith('9999') else day(o['e']), o['url']])
+    offers.append([o['n'], o['b'], '；'.join(filter(None, [o.get('hw'), o.get('nb')])), o['cat'], place, o['pt'], o['orgFull'], None if o['e'].startswith('9999') else day(o['e']), o['url']])
 ORDER = ['美食', '購物', '娛樂', '出行', '其他']
-offers.sort(key=lambda r: (ORDER.index(r[2]) if r[2] in ORDER else 9, r[3], r[0]))
+offers.sort(key=lambda r: (ORDER.index(r[3]) if r[3] in ORDER else 9, r[4], r[0]))
 cards = [[r['銀行'], r['卡名'], r['類型'], r['等級'], r['貨幣'], r['聯名／對象'], r['申請'], day(r['核對日期']), r['官方頁']]
          for r in csv.DictReader(open(f'{HERE}/source/unionpay_cards.csv', encoding='utf-8-sig', newline=''))]
 
@@ -54,10 +54,10 @@ def sheet(ws, name, heads, rows):
     ws.page_margins.left = ws.page_margins.right = 0.4; ws.print_title_rows = '1:1'
     return ws
 
-ws = sheet(wb.active, '優惠', [('商戶', 36), ('優惠', 62), ('類別', 8), ('片區', 24), ('付款', 18), ('發起', 15), ('結束', 15), ('官方頁', 9)], offers)
+ws = sheet(wb.active, '優惠', [('商戶', 36), ('優惠', 50), ('怎樣拿／留意', 50), ('類別', 8), ('片區', 24), ('付款', 18), ('發起', 15), ('結束', 15), ('官方頁', 9)], offers)
 n = len(offers) + 1
-ws.conditional_formatting.add(f'G2:G{n}', FormulaRule(formula=['AND($G2<>"",$G2<TODAY())'], font=Font(color='A0A0A0', strike=True), stopIfTrue=True))
-ws.conditional_formatting.add(f'G2:G{n}', FormulaRule(formula=['AND($G2<>"",$G2-TODAY()<=3)'], font=Font(color='C8461F', bold=True)))
+ws.conditional_formatting.add(f'H2:H{n}', FormulaRule(formula=['AND($H2<>"",$H2<TODAY())'], font=Font(color='A0A0A0', strike=True), stopIfTrue=True))
+ws.conditional_formatting.add(f'H2:H{n}', FormulaRule(formula=['AND($H2<>"",$H2-TODAY()<=3)'], font=Font(color='C8461F', bold=True)))
 ws = sheet(wb.create_sheet(), '銀聯卡', [('銀行', 18), ('卡名', 28), ('類型', 9), ('等級', 20), ('貨幣', 32), ('聯名／對象', 20), ('申請', 9), ('核對日期', 15), ('官方頁', 9)], cards)
 ws.conditional_formatting.add(f'G2:G{len(cards) + 1}', FormulaRule(formula=['$G2="未確認"'], font=Font(color='A0A0A0')))
 info = wb.create_sheet('說明'); info.sheet_view.showGridLines = False; info.page_setup.paperSize = 9; info.page_setup.scale = 80; info.column_dimensions['A'].width = 14; info.column_dimensions['B'].width = 80

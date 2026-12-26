@@ -2,13 +2,13 @@ BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//macau-offers-map//ZH
 BEGIN:VEVENT
-UID:g-24268f21-2026-12-31@macau-offers-map
+UID:g-a076e0ef-2026-12-31@macau-offers-map
 DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:葡京旗下餐廳優惠12月31日結束
-DESCRIPTION:單點餐牌低至85折
-URL:https://silangcloud-source.github.io/macau-offers-map/s/g-24268f21.ht
+DESCRIPTION:堂食單點9折（酒類除外）
+URL:https://silangcloud-source.github.io/macau-offers-map/s/g-a076e0ef.ht
  ml
 BEGIN:VALARM
 ACTION:DISPLAY

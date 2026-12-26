@@ -7,8 +7,7 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:澳門電腦特區優惠12月31日結束
-DESCRIPTION:購買配件9折優惠；購買手提電腦/組装電腦$200
- 折扣優惠
+DESCRIPTION:配件9折；買手提或組裝電腦減$200
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-1944.html
 BEGIN:VALARM
 ACTION:DISPLAY

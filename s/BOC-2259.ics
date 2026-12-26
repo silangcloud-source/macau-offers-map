@@ -7,8 +7,8 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:武術天下優惠12月31日結束
-DESCRIPTION:門票買一送一：買武術天下正價門票送AI樂園
- 門票一張，每次最多買2送2
+DESCRIPTION:門票買一送一：買正價門票，送AI樂園門票一
+ 張
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-2259.html
 BEGIN:VALARM
 ACTION:DISPLAY

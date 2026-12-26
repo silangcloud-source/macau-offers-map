@@ -7,7 +7,8 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:新八佰伴銀聯券包優惠12月31日結束
-DESCRIPTION:銀聯卡於新八佰伴消費可領券包，最高值MOP110
+DESCRIPTION:先領券包：MOP10券一張，另有滿MOP500減MOP50券兩
+ 張
 URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_ny.html
 BEGIN:VALARM
 ACTION:DISPLAY

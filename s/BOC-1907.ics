@@ -7,8 +7,7 @@ DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
 SUMMARY:安琪兒咖啡及酒廊優惠12月31日結束
-DESCRIPTION:堂食88折（優惠套餐及酒水除外，啤酒及葡萄
- 酒可用）
+DESCRIPTION:堂食88折（優惠套餐及酒水除外）
 URL:https://silangcloud-source.github.io/macau-offers-map/s/BOC-1907.html
 BEGIN:VALARM
 ACTION:DISPLAY

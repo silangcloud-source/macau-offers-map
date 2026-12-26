@@ -7,7 +7,7 @@ DTSTAMP:20270529T000000Z
 DTSTART:20270529T100000
 DTEND:20270529T101500
 SUMMARY:至承綜合醫療中心優惠6月1日結束
-DESCRIPTION:指定醫療服務85折
+DESCRIPTION:部分醫療服務85折，先問清楚哪些適用
 URL:https://silangcloud-source.github.io/macau-offers-map/s/luso_zhicheng
  .html
 BEGIN:VALARM
