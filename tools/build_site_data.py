@@ -4,6 +4,8 @@ Checks every row first and stops, changing nothing, if any row has a problem.
 Writes data/offers.json, data/geo.json and icons.js. Offers outside their dates are kept; the page hides them by the phone's date.
 Map positions come from source/places.csv (made by tools/geocode.py); an address missing there is listed but has no map dot."""
 import collections, csv, datetime, json, math, re, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rank
 from shapely.geometry import shape, mapping, box, LineString, Polygon
 from shapely.ops import unary_union, polylabel
 
@@ -341,9 +343,10 @@ for d in D:
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
             **({'cd': 'tfb-ctm'} if '大豐CTM' in str(d['適用方式']) else {}), **({'cd': 'icbc-chimelong'} if '工銀長隆' in str(d['適用方式']) else {}), **({'kd': kind_needed(str(d['適用方式']))} if el != 'any' and kind_needed(str(d['適用方式'])) else {}),
-            # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better unless capped at a few dollars
-            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*1?\d(?![\d,])', summ) else 0,
+            # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…); rank.apply below adds the really big savings
+            'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 0,
         })
+rank.apply(rows)  # what to recommend: tools/rank.py
 # one card for a venue's shops that share an offer (新濠天地's 11 restaurants, all 88折), so the list is not 11 identical rows
 VG = collections.defaultdict(list)
 for r in rows:
