@@ -927,6 +927,11 @@ body:not([data-tab=map]) #tolist,body:not([data-tab=map]) #strip{visibility:hidd
 .pgs .hsec{padding:0 0 6px!important;margin:0 auto!important;background:#fff!important}
 .pgs>.fold{background:#fff;padding-top:8px}
 .lfk{margin:4px 16px 12px}
+.lfsay b{font-weight:600;color:#1C1C1E}
+.fx{position:relative;display:block;margin:4px 0 0;font-size:14px;line-height:1.4;text-align:left;color:#5C5C60;text-decoration:underline dotted #B5B2AB;text-underline-offset:4px}
+.fx::after,.fxb::after{content:"";position:absolute;inset:-12px -6px}
+.hsec h2 .fxb{position:relative;margin:0 0 0 auto;align-self:center;font-size:13px;font-weight:500;letter-spacing:0;color:#5C5C60;white-space:nowrap}
+.fxl dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
 .pgs:has(.lhead){background:#F4F4F2}
 .note a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .lfw{background:#fff;overflow:hidden}

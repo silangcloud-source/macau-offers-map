@@ -396,11 +396,12 @@ def fold(line):  # calendar lines are at most 75 bytes
         cur += c
     return '\r\n'.join(out + [cur])
 def ics(slug, name, r):
-    d = datetime.date.fromisoformat(r['e']) - datetime.timedelta(3)
+    one = r['s'] == r['e']; d = datetime.date.fromisoformat(r['e']) - datetime.timedelta(0 if one else 3)  # a single evening: on the day itself
+    title = name if one else f'{name}{"" if r["t"] == "免費" else "優惠"}{md(r["e"])}結束'
     q = lambda t: re.sub(r'([,;\\])', r'\\\1', t)
     return '\r\n'.join(map(fold, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//macau-offers-map//ZH', 'BEGIN:VEVENT', f'UID:{slug}-{r["e"]}@macau-offers-map',
-        f'DTSTAMP:{d:%Y%m%d}T000000Z', f'DTSTART:{d:%Y%m%d}T100000', f'DTEND:{d:%Y%m%d}T101500', f'SUMMARY:{q(name)}優惠{md(r["e"])}結束', f'DESCRIPTION:{q(r["b"])}',
-        f'URL:{BASE}s/{slug}.html', 'BEGIN:VALARM', 'ACTION:DISPLAY', f'DESCRIPTION:{q(name)}優惠{md(r["e"])}結束', 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'])) + '\r\n'
+        f'DTSTAMP:{d:%Y%m%d}T000000Z', f'DTSTART:{d:%Y%m%d}T100000', f'DTEND:{d:%Y%m%d}T101500', f'SUMMARY:{q(title)}', f'DESCRIPTION:{q(r["b"])}',
+        f'URL:{BASE}s/{slug}.html', 'BEGIN:VALARM', 'ACTION:DISPLAY', f'DESCRIPTION:{q(title)}', 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'])) + '\r\n'
 os.makedirs(OUT_S, exist_ok=True)
 made = {}
 def share(slug, name, r, query):
@@ -468,7 +469,7 @@ print('port shops', len(ports), collections.Counter(x['p'] for x in ports), '| o
 json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS], 'ports': ports, 'hol': hol}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
-NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
+NEED = ['search', 'refresh-cw', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
         'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share',
         'house', 'map', 'list', 'user', 'bookmark', 'ellipsis', 'check', 'chevron-down', 'copy', 'calendar-plus', 'phone', 'compass']  # every name needs a file in tools/lucide

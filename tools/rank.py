@@ -47,6 +47,7 @@ KINDS = [
     ('baby', 4, 250, r'BABY HOUSE|母嬰|奶粉|好媽咪'),
     ('pharmacy', 4, 150, r'藥房'),
     ('museum', 3, 40, r'博物館'),
+    ('event', 3, 60, r'免費入場'),
     ('ticket', 3, 300, r'門票|樂園|空間|高空|水舞間'),
     ('sport', 3, 400, r'運動|GigaSports|SPORTS'),
     ('variety', 4, 60, r'名創優品|雜貨|生活百貨'),

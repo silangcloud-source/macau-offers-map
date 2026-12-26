@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:ev_2923-2027-01-03@macau-offers-map
+DTSTAMP:20261231T000000Z
+DTSTART:20261231T100000
+DTEND:20261231T101500
+SUMMARY:麥麥體驗館1月3日結束
+DESCRIPTION:免費入場：澳門旅遊吉祥物「麥麥」的主題館
+ ，看她的辦公室、直播間和旅行遊記
+URL:https://silangcloud-source.github.io/macau-offers-map/s/ev_2923.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:麥麥體驗館1月3日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

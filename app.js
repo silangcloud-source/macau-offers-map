@@ -21,6 +21,8 @@ const dayN = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(
 const fmt = iso => (+iso.slice(0, 4) !== YEAR ? `${+iso.slice(0, 4)}年` : '') + `${+iso.slice(5, 7)}月${+iso.slice(8, 10)}日`;
 const SOON = 7;
 const soonText = n => n <= 0 ? '今日結束' : n === 1 ? '明日結束' : `${n} 日後結束`;
+const leftText = (o, n) => o.s && (o.s === o.e || o.s > TODAY) ? (m => m <= 0 ? '就在今日' : m === 1 ? '就在明日' : `還有 ${m} 日`)(o.s === o.e ? n : dayN(o.s) - dayN(TODAY)) : soonText(n);
+const isEvent = o => o.id.startsWith('ev_'); // from the government's events site, not an offer anyone makes
 
 /* ---------- state ---------- */
 const CATS = [['美食', 'utensils'], ['購物', 'shopping-bag'], ['娛樂', 'ticket'], ['出行', 'bus-front']];
@@ -129,8 +131,8 @@ async function boot() {
   for (const f of GEO.districts.features) { DIST[f.properties.name] = f.properties; BY_SLUG[slug(f.properties.en)] = { type: 'district', name: f.properties.name }; }
   for (const a of GEO.areas) { AREA[a.name] = a; a.districts.forEach(d => AREA_OF[d] = a.name); if (a.districts.length > 1) BY_SLUG[slug(a.en)] = { type: 'area', name: a.name }; }
   HOL = new Set(DATA.hol || []); PORTS = DATA.ports || [];
-  ALL = DATA.offers.filter(o => (!o.s || o.s <= TODAY) && TODAY <= o.e).map(o => ({
-    ...o, x: o.x || [], g: o.g || '', left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
+  ALL = DATA.offers.filter(o => TODAY <= o.e && (!o.s || o.s <= TODAY || (o.k === 'free' && dayN(o.s) - dayN(TODAY) <= 14))).map(o => ({ // something free to go to is worth knowing two weeks ahead
+    ...o, b: o.id.startsWith('ev_') ? o.b.replace(/^免費入場：/, '') : o.b, x: o.x || [], g: o.g || '', left: dayN(o.e) - dayN(TODAY), qr: /二維碼|乘車碼/.test(o.pay), card: /卡/.test(o.pay),
     ar: [...new Set(o.d.map(d => AREA_OF[d]))], pl: [...new Set((o.pk || []).filter(i => i >= 0))],
     hay: norm([o.n, o.v, o.b, o.orgFull, o.pay, o.cat, ...o.addr, ...o.d, ...o.d.map(d => DIST[d].en), ...o.resorts,
       o.all ? '全澳' : '', o.web ? '網上 線上 綫上' : '', o.k === 'up' ? '銀聯活動' : o.k === 'free' ? '不限付款方式' : '銀行優惠',
@@ -240,7 +242,7 @@ function tagHTML(o) {
   const m = t.match(/^低至(.+)$/), n = t.length;
   return `<span class="cap${WEAK.test(t) ? ' w' : ' k' + kOf(o)}${n >= 8 ? ' s' : n >= 6 ? ' m' : ''}" aria-label="${esc(t)}">${m ? `<small>低至</small>${esc(m[1])}` : esc(t)}</span>`;
 }
-const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length) ? `<span class="soon">${ic('clock', 12, 2.6)}${soonText(o.left)}</span>`
+const whenHTML = o => o.left <= SOON && (o.e !== BATCH || o.x.length || o.s === o.e) ? `<span class="soon">${ic('clock', 12, 2.6)}${leftText(o, o.left)}</span>`
   : '';
 const payBit = o => payNote(o) ? `<span class="dot">·</span><span class="pay ${o.el}${usable(o) ? '' : ' no'}">${esc(o.pt)}</span>` : '';
 function metaHTML(o, place) {
@@ -259,7 +261,7 @@ function offerHTML(o, inVenue) {
   return `<details class="offer${usable(o) ? '' : ' nu'}" data-id="${esc(o.id)}"><summary class="row">${iconHTML(o)}<span class="rt">${eb ? `<span class="eb">${esc(eb)}</span>` : ''}<span class="tt">${hotB(o)}${esc(o.n)}</span>${sub ? `<span class="sb">${esc(o.b)}</span>` : ''}
 <span class="mt">${metaHTML(o, placeOf(o))}</span></span>${sub && WEAK.test(o.t || '優惠') ? '' : tagHTML(o)}</summary>
 <div class="ob">${photoHTML(o, 'oph')}
-<dl>${!sub && o.b ? `<dt>優惠</dt><dd>${esc(o.b)}</dd>` : ''}<dt>地點</dt><dd>${esc(addr)}</dd><dt>活動期</dt><dd>${esc(periodText(o))}</dd><dt>付款</dt><dd${usable(o) ? '' : ' class="no"'}>${esc(payFact(o))}</dd><dt>發起</dt><dd>${esc(runBy(o))}</dd></dl>
+<dl>${!sub && o.b ? `<dt>優惠</dt><dd>${esc(o.b)}</dd>` : ''}<dt>地點</dt><dd>${esc(addr)}</dd><dt>活動期</dt><dd>${esc(periodText(o))}</dd><dt>付款</dt><dd${usable(o) ? '' : ' class="no"'}>${esc(payFact(o))}</dd><dt>${isEvent(o) ? '來源' : '發起'}</dt><dd>${esc(runBy(o))}</dd></dl>
 ${actsHTML(o)}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div></details>`;
 }
 
@@ -384,8 +386,8 @@ function shopsText(members, shared) { // 百話廊（地舖）、盛焰（GM層�
 const bitsOf = m => (m.nb || '').split('；').filter(Boolean);
 const sharedNote = l => bitsOf(l[0]).filter(t => l.every(m => bitsOf(m).includes(t))); // the catches that hold for every place; the rest go beside the place itself
 const ownNote = (m, shared) => bitsOf(m).filter(t => !shared.includes(t)).join('；');
-const periodText = o => o.e >= '9999' ? '長期' : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
-const runBy = o => o.k === 'free' || o.k === 'up' && o.org !== '銀聯' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
+const periodText = o => o.e >= '9999' ? '長期' : o.s === o.e ? fmt(o.e) : `${o.s && o.s > TODAY ? fmt(o.s) + ' – ' : '至 '}${fmt(o.e)}${o.s && o.s > TODAY ? '（未開始）' : o.left <= SOON ? `（${soonText(o.left)}）` : ''}`;
+const runBy = o => isEvent(o) ? '政府活動網「享澳門」' : o.k === 'free' || o.k === 'up' && o.org !== '銀聯' ? o.orgFull || o.org : `${o.orgFull || o.org}・${o.k === 'up' ? '銀聯活動' : '銀行優惠'}`;
 const payMine = o => { const l = o.el !== 'any' && usable(o) && mine().get(o.org); return l ? `<span class="okc">${ic('check', 14, 3)}你的${esc(l.find(c => okFor(o, c)).n)}可用</span>` : ''; };
 const payFact = o => `${o.pay}${o.na ? '；條款沒有寫明銀聯，付款前先問' : ''}${usable(o) ? '' : '（你可能用不了）'}`;
 function stripHTML(x) {
@@ -396,7 +398,7 @@ function stripHTML(x) {
   const shops = x.members ? shopsText(x.members, shared) : '';
   const addr = o.all ? (/^全澳(?!參與商戶)/.test(o.addr[0] || '') ? o.addr[0] : '全澳參與商戶') : o.web ? '網上' : x.members ? (shared || stripAddr(branch(o)) + ' 等')
     : o.addr.length ? stripAddr(branch(o)) + (o.addr.length > 1 ? ` 等 ${o.addr.length} 處` : '') : (o.d.map(d => DIST[d].short).join('、') || '見官方頁');
-  const facts = [o.b && ['優惠', o.b], shops && ['商戶', shops], addr && ['地點', addr], ['活動期', periodText(o)], ['付款', payFact(o)], ['發起', runBy(o)]].filter(Boolean);
+  const facts = [o.b && ['優惠', o.b], shops && ['商戶', shops], addr && ['地點', addr], ['活動期', periodText(o)], ['付款', payFact(o)], [isEvent(o) ? '來源' : '發起', runBy(o)]].filter(Boolean);
   return `<div class="hc sc k${kOf(o)}${usable(o) ? '' : ' nu'}${ph ? ' wp' : ''}">${ph}<span class="hct">${iconHTML(o, 30)}${tagHTML(o)}</span><b>${hotB(o)}${esc(name)}</b><dl class="hcf">${facts.map(([k, v]) => `<dt>${k}</dt><dd${k === '付款' && !usable(o) ? ' class="no"' : ''}>${esc(v)}</dd>`).join('')}</dl>
 <div class="hcm">${navLink(o, 'hgo nv')}<a class="hgo" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">官方條款${ic('arrow-up-right', 13, 2.4)}</a></div></div>`;
 }
@@ -583,6 +585,7 @@ document.addEventListener('click', e => {
   else if (a === 'every') { S.every = true; render(); list.scrollTop = 0; }
   else if (a === 'share') shareOffer(b.dataset.id, b.dataset.g);
   else if (a === 'how') openHow();
+  else if (a === 'rate') openRate();
   else if (a === 'shareport') sharePort();
   else if (a === 'used') { $('#toast').hidden = true; openPage('p:used'); }
   else if (a === 'usedcopy') copyUsed();
@@ -1465,7 +1468,7 @@ function placeStep(x, r) {
     return { b: /接送/.test(o.n) ? '這些行程可以用' : w === '澳門以外' ? '在澳門以外消費' : `去${w === '海外' && c.length === 1 ? c[0] : w}`, s: o.addr.map(stripAddr).slice(0, 3).join('、') + (n > 3 ? ` 等 ${n} 處` : '') };
   }
   if (n > 1 && o.pl.length) { const b = stripAddr(branch(o)), u = /、/.test(b) ? '處' : '間分店'; return { b: `去${S.me ? '最近的' : '其中'}一${u}`, s: `${b}，共 ${n} ${u[0]}`, a: nav }; }
-  const name = /[賞獎]|簽賬/.test(o.n) ? '參與地點' : o.sj || o.n;
+  const name = isEvent(o) ? o.addr[0].split('：')[0] : /[賞獎]|簽賬/.test(o.n) ? '參與地點' : o.sj || o.n;
   return { b: `去${name}`, s: (n > 1 ? o.addr.map(stripAddr).join('、') : a) || o.d.map(d => DIST[d].short).join('、') || '地點看官方條款', a: nav };
 }
 function payStep(o) {
@@ -1576,12 +1579,13 @@ const SCENES = [['go', '過關', 'bag', 'Border'], ['eat', '食飯', 'food', 'Ea
 const DOW = new Date(dayN(TODAY) * 864e5).getUTCDay(), DAYC = '日一二三四五六';
 const TMRW = new Date((dayN(TODAY) + 1) * 864e5).toISOString().slice(0, 10);
 let HOL = new Set(), PORTS = []; // public holidays (source/holidays.txt); shops near the three land ports (source/ports.csv)
-// why an offer does not run today, '' when it does. wd: its weekdays; bo: dates it stops; nh: not on public holidays (2: nor on the day before)
-const offToday = o => o.wd && !o.wd.includes(DOW) ? 'wd' : (o.bo || []).some(([a, b]) => TODAY >= a && TODAY <= b) ? 'bo' : o.nh && (HOL.has(TODAY) || o.nh === 2 && HOL.has(TMRW)) ? 'nh' : '';
+// why an offer does not run today, '' when it does. fu: it has not begun; wd: its weekdays; bo: dates it stops; nh: not on public holidays (2: nor on the day before)
+const offToday = o => o.s > TODAY ? 'fu' : o.wd && !o.wd.includes(DOW) ? 'wd' : (o.bo || []).some(([a, b]) => TODAY >= a && TODAY <= b) ? 'bo' : o.nh && (HOL.has(TODAY) || o.nh === 2 && HOL.has(TMRW)) ? 'nh' : '';
 const onToday = o => !offToday(o);
 const hourText = h => `${h < 12 ? '早上' : h < 18 ? '下午' : '晚上'} ${h > 12 ? h - 12 : h} 時`;
 const dayBit = o => { // the part of a row about when: said only when it matters today
   const w = offToday(o), said = /逢/.test(o.b);
+  if (w === 'fu') return `<b class="soon">${leftText(o, o.left)}</b>`;
   if (w === 'wd') return `<b class="soon">今日不適用${said ? '' : `，${daysText(o)}`}</b>`;
   if (w) return `<b class="soon">${w === 'nh' ? '今日假期，未必適用' : '今日不適用'}</b>`;
   if (o.hr && hourNow() < o.hr[0]) return `<b class="soon">${hourText(o.hr[0])}起</b>`;
@@ -1696,11 +1700,11 @@ const spotText = (x, long) => {
 };
 // (with cards from two banks the bank is still written, or it would not be clear which one to take out; the offer's own page always says how to pay)
 const plainPay = o => !!myN() && usable(o) && !o.kd && !o.cd && (/^(任何|澳門發行的)銀聯卡$/.test(o.pt) || !!o.bk || /^中銀二維碼(或卡)?$/.test(o.pt) && mine().size === 1);
-const payBitOf = o => plainPay(o) ? '' : usable(o) ? (o.el === 'any' ? `<b class="ok">${esc(o.pt)}</b>` : esc(o.pt)) : `<b class="no">${esc(o.pt)}，你可能用不了</b>`;
+const payBitOf = o => plainPay(o) || (o.k === 'free' && o.t === '免費') ? '' : usable(o) ? (o.el === 'any' ? `<b class="ok">${esc(o.pt)}</b>` : esc(o.pt)) : `<b class="no">${esc(o.pt)}，你可能用不了</b>`;
 function lineHTML(x) {
   const o = head(x), d = S.me && (TAB === 'map' ? S.byMe : H.near || H.sort === 'near') ? nearOf(x) : 1e9;
   return [d < 1e8 ? distText(d) : '', esc(spotText(x)), dayBit(o),
-    o.left <= (o.e === BATCH ? 1 : 3) ? `<b class="soon">${soonText(o.left)}</b>` : '', payBitOf(o)].filter(Boolean).map(t => `<span>${t}</span>`).join('');
+    endBit(o), payBitOf(o)].filter(Boolean).map(t => `<span>${t}</span>`).join('');
 }
 // A row answers four questions in reading order: who, how much, what exactly, and where / until when / with which card. The rest is one tap away.
 const rowHTML = (key, o, name, text, line) => `<button class="mc${usable(o) ? '' : ' nu'}" type="button" data-open="${esc(key)}">
@@ -1942,11 +1946,16 @@ const sceneNow = () => {
 };
 // the QR discount works in any shop that takes a UnionPay code: on the days it runs it comes first under 食飯, so that every bank's card has something there
 const anyShop = o => o.all && o.sc === 'day' && o.cat === '其他';
-const sceneList = k => k === 'eat' ? [...ALL.filter(o => anyShop(o) && usable(o) && onToday(o)), ...picksIn('eat')] : picksIn(k);
+const isFree = x => head(x).k === 'free' && head(x).t === '免費';
+const freeRank = x => { const o = head(x); return offToday(o) && !(o.s > TODAY) ? 1e3 : o.left <= 31 ? o.left : 99; }; // what is over soonest comes first
+const funList = () => { const l = picksIn('fun'); return [...l.filter(x => !isFree(x)), ...l.filter(isFree).sort((a, b) => freeRank(a) - freeRank(b) || worth(b) - worth(a))]; };
+const sceneList = k => k === 'fun' ? funList() : k === 'eat' ? [...ALL.filter(o => anyShop(o) && usable(o) && onToday(o)), ...picksIn('eat')] : picksIn(k);
 const sceneName = k => k === 'go' && !portNow() ? '外遊' : SCENES.find(s => s[0] === k)[1]; // no shop near a port has an offer now: only trips are left
 const shownKeys = () => { // the rows of the open scene
   if (PART === 'go' && portNow()) { const g = goParts(); return [...g.shops.slice(0, FIRST).map(r => 'o:' + r.o), ...g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(hcKey)]; }
-  const l = PART ? sceneList(PART) : []; return l.slice(0, EXP.has(PART) || l.length <= FIRST + 1 ? l.length : FIRST).map(hcKey);
+  const cut = (l, k, cap) => l.slice(0, EXP.has(k) || l.length <= cap + 1 ? l.length : cap), l = PART ? sceneList(PART) : [];
+  if (PART === 'fun') { const c = l.filter(x => !isFree(x)); return [...cut(c, 'fun', FIRST), ...cut(l.filter(isFree), c.length ? 'free' : 'fun', c.length ? 3 : FIRST)].map(hcKey); }
+  return cut(l, PART, FIRST).map(hcKey);
 };
 const partHTML = (k, h2, l, cap, btn = '', foot = '') => {
   const all = EXP.has(k) || l.length <= cap + 1;
@@ -1955,6 +1964,10 @@ const partHTML = (k, h2, l, cap, btn = '', foot = '') => {
 function sceneHTML() {
   const [k, , , en] = SCENES.find(s => s[0] === PART);
   if (k === 'go' && portNow()) return portSecHTML(en);
+  if (k === 'fun') {
+    const l = sceneList(k), card = l.filter(x => !isFree(x)), free = l.filter(isFree), title = `${sceneName(k)}<em><span lang="en">${en}</span></em>`;
+    return (card.length ? partHTML(k, title, card, FIRST, '', guideLine(k)) : '') + (!free.length ? '' : card.length ? partHTML('free', '不用錢的去處<em><span lang="en">Free</span></em>', free, 3) : partHTML(k, title, free, FIRST, '', guideLine(k)));
+  }
   return partHTML(k, `${sceneName(k)}<em><span lang="en">${k === 'go' ? 'Travel' : en}</span></em>`, sceneList(k), FIRST,
     ['eat', 'buy'].includes(k) ? `<button class="nearb" type="button" data-near="${k}" aria-pressed="${H.near}">${ic('navigation', 14, 2.4)}離我近</button>` : '', guideLine(k));
 }
@@ -2000,22 +2013,23 @@ function goParts() {
   const not = l => l.filter(x => !(x.members || [x]).some(o => ids.has(o.id))), rest = not(allIn('go')).sort((a, b) => isRec(head(b)) - isRec(head(a))); // the 過關 page has them all
   return { p, shops, rest, town: rest.filter(x => head(x).x.includes('內地')) };
 }
+const fxBtn = () => rateOf() ? `<button class="fxb" type="button" data-act="rate" aria-label="匯率：${fxLine('CNY', 100)}">CNY100≈MOP${inMop('CNY', 100)}</button>` : '';
 const offText = o => { const i = o.b.search(/單筆|滿|[\d.]+折/); return i > 0 ? o.b.slice(i) : o.b; }; // 內地茶飲店單筆滿CNY30減CNY10: the shop is already named
-const endBit = o => o.left <= (o.e === BATCH ? 1 : 3) ? `<b class="soon">${soonText(o.left)}</b>` : '';
+const endBit = o => o.left <= (o.e === BATCH ? 1 : 3) && !(o.s > TODAY) ? `<b class="soon">${leftText(o, o.left)}</b>` : '';
 const spans = l => l.filter(Boolean).map(t => `<span>${t}</span>`).join('');
 const portRow = r => { const o = BY_ID[r.o]; return rowHTML(`r:${o.id}|${r.n}`, o, r.n, offText(o), spans([esc(r.w), r.v ? `<b class="ok">${fmt(r.v)}實測可用</b>` : '', dayBit(o), endBit(o), o.el === 'any' ? '' : payBitOf(o)])); };
 const goRow = x => { const o = head(x); return rowHTML(hcKey(x), o, nameOfItem(x), textOf(x), spans([dayBit(o), endBit(o), o.el === 'any' && o.pt !== '銀聯乘車碼' ? '' : payBitOf(o)])); };
 const portSeg = () => { const l = portsOn(), n = portNow(); return l.length < 2 ? '' : `<div class="ckseg ptseg" role="group" aria-label="口岸">${l.map(p => `<button type="button" data-port="${p}" aria-pressed="${p === n}">${p}</button>`).join('')}</div>`; };
 function portSecHTML(en) {
   const g = goParts(), n = allIn('go').length;
-  return `<section class="hsec" id="sc-go"><h2>過關前，看一眼<em><span lang="en">${en}</span></em></h2>${portSeg()}<div class="hcards">${g.shops.slice(0, FIRST).map(portRow).join('')}${g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(goRow).join('')}</div>${guideLine('go')}<button class="more" type="button" data-open="p:port">全部 ${n} 項過關優惠</button></section>`;
+  return `<section class="hsec" id="sc-go"><h2>過關前，看一眼<em><span lang="en">${en}</span></em>${fxBtn()}</h2>${portSeg()}<div class="hcards">${g.shops.slice(0, FIRST).map(portRow).join('')}${g.town.slice(0, Math.max(0, FIRST - g.shops.length)).map(goRow).join('')}</div>${guideLine('go')}<button class="more" type="button" data-open="p:port">全部 ${n} 項過關優惠</button></section>`;
 }
 function portHTML() {
   const g = goParts(); if (!g.p && !g.rest.length) return '';
   const cn = g.town, hk = g.rest.filter(x => !cn.includes(x) && (head(x).x.includes('香港') || !head(x).x.length)), far = g.rest.filter(x => !cn.includes(x) && !hk.includes(x));
   const at = PORTS.filter(r => r.p === g.p).map(r => r.c).sort()[0], big = (k, t, l) => l.length ? foldHTML('pt:' + k, `${t}<em>${l.length}</em>`, `<div class="hcards">${l.map(goRow).join('')}</div>`, 'big') : '';
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${g.p ? '過關前，看一眼' : '外遊優惠'}</b><button type="button" data-act="shareport" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
-<div class="pgs"><div class="ptop">${portSeg()}</div>${g.shops.length ? `<section class="hsec"><h2>${esc(g.p)}口岸附近</h2><div class="hcards">${g.shops.map(portRow).join('')}</div>${payLine()}</section>` : ''}
+<div class="pgs"><div class="ptop">${portSeg()}</div>${g.shops.length ? `<section class="hsec"><h2>${esc(g.p)}口岸附近${fxBtn()}</h2><div class="hcards">${g.shops.map(portRow).join('')}</div>${payLine()}</section>` : ''}
 ${cn.length ? `<section class="hsec"><h2>珠海和內地</h2><div class="hcards">${cn.slice(0, 5).map(goRow).join('')}</div>${cn.length > 5 ? foldHTML('pt:cn', `其餘 ${cn.length - 5} 項`, `<div class="hcards">${cn.slice(5).map(goRow).join('')}</div>`) : ''}</section>` : ''}
 ${hk.length || far.length ? `<section class="folds">${big('hk', '去香港', hk)}${big('far', '再遠一點', far)}</section>` : ''}
 <div class="acts one"><a class="act" href="${esc(friLink())}"${IOS && !standalone ? '' : ' target="_blank" rel="noopener noreferrer"'}>${ic('calendar-plus', 17, 2.3)}每週五提醒我</a></div>
@@ -2242,7 +2256,7 @@ ${sets.length > 1 ? `<section class="folds">${sets.map(([t, l]) => foldHTML(`g:$
 }
 function dayPill(o) {
   const w = offToday(o), d = o.wd ? daysText(o) : '';
-  return w === 'nh' ? '<span class="wd off">今日假期，未必適用</span>' : w ? `<span class="wd off">今日不適用${d ? ` · ${d}` : ''}</span>` : o.hr && hourNow() < o.hr[0] ? `<span class="wd off">${hourText(o.hr[0])}起</span>` : d ? `<span class="wd">今日可用 · ${d}</span>` : '';
+  return w === 'fu' ? `<span class="wd">${leftText(o, o.left)}</span>` : w === 'nh' ? '<span class="wd off">今日假期，未必適用</span>' : w ? `<span class="wd off">今日不適用${d ? ` · ${d}` : ''}</span>` : o.hr && hourNow() < o.hr[0] ? `<span class="wd off">${hourText(o.hr[0])}起</span>` : d ? `<span class="wd">今日可用 · ${d}</span>` : '';
 }
 function pageHTML(x, shop = '') { // shop: opened from a shop near a port, the page carries that shop's name
   if (x.mg && x.members) return groupPageHTML(x);
@@ -2259,16 +2273,16 @@ function pageHTML(x, shop = '') { // shop: opened from a shop near a port, the p
   return `<div class="pgbar"><button type="button" data-pg="back" aria-label="返回">${ic('chevron-left', 22, 2.4)}</button><b>${esc(name)}</b>
 <button type="button" data-pg="fav" aria-pressed="${isFav(hcKey(x))}" aria-label="收藏">${ic('bookmark', 19, 2.2)}</button><button type="button" data-act="share" data-id="${esc(o.id)}" aria-label="分享">${ic('share', 19, 2.2)}</button></div>
 <div class="pgs"><div class="pghead"><h1>${esc(name)}</h1><p class="pgsub">${esc([areaText(o), TILES.find(t => t[0] === tile)?.[1] || (o.cat === '其他' ? '' : o.cat)].filter(Boolean).join(' · '))}</p></div>
-<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p>${dayPill(o)}${payMine(o)}</div>
+<section class="pgo"><div class="pgoh">${dealOf(o)}<p>${esc(o.b || o.n)}</p>${fxHTML(o)}${dayPill(o)}${payMine(o)}</div>
 ${stepsHTML(stepsOf(x, shop ? PORTS.find(r => r.o === o.id && r.n === shop) : null))}<dl>${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-<div class="two">${canMap ? `<button class="go" type="button" data-pg="map">${ic('map-pin', 16, 2.3)}地圖上看</button>` : ''}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">查看官方條款${ic('arrow-up-right', 16, 2.4)}</a></div>${usedBtn(o)}</section>
+<div class="two">${canMap ? `<button class="go" type="button" data-pg="map">${ic('map-pin', 16, 2.3)}地圖上看</button>` : ''}<a class="go" href="${esc(safeUrl(o.url))}" target="_blank" rel="noopener noreferrer">${isEvent(o) ? '官方活動頁' : '查看官方條款'}${ic('arrow-up-right', 16, 2.4)}</a></div>${usedBtn(o)}</section>
 ${nearPort}${shops.length ? `<section><h2>${x.members ? '參與店舖' : '分店'}<em>${shops.length}</em></h2><ul class="pgl">${shops.slice(0, shops.length > 4 ? 3 : 4).join('')}</ul>${shops.length > 4 ? foldHTML('b:' + hcKey(x), `其餘 ${shops.length - 3} 間`, `<ul class="pgl">${shops.slice(3).join('')}</ul>`) : ''}</section>` : ''}
 ${around.length ? `<section><h2>${o.x.length ? '澳門以外還可以用' : near.length >= 2 ? '同一地點還有' : '附近還有'}</h2><div class="hcards">${around.slice(0, 3).map(cardHTML).join('')}</div></section>` : ''}
-<p class="note">由${esc(o.orgFull || o.org)}發起。簡介為自行整理的要點，名額、時段和細則以官方條款為準。</p></div>`;
+<p class="note">${isEvent(o) ? '資料來自政府活動網「享澳門」，簡介為自行整理的要點，安排以官方活動頁為準。' : `由${esc(o.orgFull || o.org)}發起。簡介為自行整理的要點，名額、時段和細則以官方條款為準。`}</p></div>`;
 }
 function openPage(key, push = true) {
   if (push && key.startsWith('l:') && pageKey !== key) delete LS[key];
-  const html = key === 'mine' ? mineHTML() : key === 'cards' ? cardsHTML() : key === 'cardlist' ? cardListHTML() : key === 'p:super' ? superHTML() : key === 'p:fuel' ? fuelHTML() : key === 'p:port' ? portHTML() : key === 'p:used' ? usedHTML() : key.startsWith('p:svc') ? svcHTML(key.slice(6)) : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key), key.startsWith('r:') ? key.split('|')[1] : '') : '';
+  const html = key === 'mine' ? mineHTML() : key === 'cards' ? cardsHTML() : key === 'cardlist' ? cardListHTML() : key === 'p:super' ? superHTML() : key === 'p:market' ? marketHTML() : key === 'p:fuel' ? fuelHTML() : key === 'p:port' ? portHTML() : key === 'p:used' ? usedHTML() : key.startsWith('p:svc') ? svcHTML(key.slice(6)) : key.startsWith('l:') ? listHTML(key) : key.startsWith('c:') ? (cardOf(key.slice(2)) ? cardPageHTML(cardOf(key.slice(2))) : '') : itemOf(key) ? pageHTML(itemOf(key), key.startsWith('r:') ? key.split('|')[1] : '') : '';
   if (!html) return;
   const pg = $('#page'), was = !pg.hidden;
   if (was && pageKey) PGY[pageKey] = pg.querySelector('.pgs')?.scrollTop || 0; // going back lands where the reader left
@@ -2397,6 +2411,8 @@ ${B.map(([b, l], i) => `<section class="cbank" id="cb-${i}"><h2>${esc(b)}</h2>${
 /* ---------- 格價: what everyone buys anyway. Prices are the Consumer Council's own survey, shown with its date and taken away once they are old ---------- */
 const ageOf = d => d ? dayN(TODAY) - dayN(d) : 1e9;
 const fuelOf = () => LIFE.fuel && ageOf(LIFE.fuel.date) <= 10 ? LIFE.fuel : null;
+const mktOf = () => LIFE.market && ageOf(LIFE.market.date) <= 10 ? LIFE.market : null;
+const rateOf = () => LIFE.rate && ageOf(LIFE.rate.date) <= 14 ? LIFE.rate : null;
 const cmpOf = () => LIFE.compare && ageOf(LIFE.compare.date) <= 21 ? LIFE.compare : null;
 const shopsOf = () => ((LIFE.specials || {}).shops || []).filter(x => x.date.slice(0, 7) === TODAY.slice(0, 7)); // each shop's list only holds for the month of its date
 const gapOf = i => i.shops[i.shops.length - 1][1] - i.shops[0][1];
@@ -2406,12 +2422,22 @@ const lfRow = (open, name, fig, text, line) => `<button class="mc" type="button"
 const superRow = i => lfRow('p:super', i.n.replace(/（.*?）/g, ''), `${money(i.shops[0][1])}元`, `${cheapest(i)}最便宜，最貴的貴${money(gapOf(i))}元`, `超市格價 · ${i.u}`);
 const fuelRow = () => { const l = [...fuelOf().rows].sort((a, b) => a.petrol[1] - b.petrol[1])[0]; return lfRow('p:fuel', '汽油', `約${money(l.petrol[1])}元`, `${l.brand}優惠後最低，每升`, `油價 · ${fmt(fuelOf().date)}更新`); };
 const byGap = () => [...cmpOf().items].sort((a, b) => gapOf(b) / b.shops[0][1] - gapOf(a) / a.shops[0][1]);
-const lifeTiles = tile => cmpOf() || fuelOf() ? [tile(`data-open="${cmpOf() ? 'p:super' : 'p:fuel'}"`, 'cart', '格價')] : [];
-// supermarkets and petrol are two halves of one page; changing over is not a step for the phone's back
-const priceTop = k => `${pgBar('格價')}<div class="pgs">${cmpOf() && fuelOf() ? `<div class="lfw"><div class="ckseg lfk" role="group" aria-label="格價">${[['p:super', '超市'], ['p:fuel', '油價']].map(([v, l]) => `<button type="button" data-lp="${v}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>` : ''}`;
+const mktName = s => /街市$/.test(s) ? s : s + '街市';
+const marketRow = i => lfRow('p:market', i.n, `${money(i.shops[0][1])}元`, `${/等\d+間$/.test(cheapest(i)) ? cheapest(i) : mktName(cheapest(i))}最便宜${LIKE.has(i.g) && gapOf(i) ? `，最多差${money(gapOf(i))}元` : ''}`, `街市格價 · 每${i.u}`);
+const PTABS = [['p:super', '超市', () => cmpOf()], ['p:market', '街市', () => mktOf()], ['p:fuel', '油價', () => fuelOf()]], priceTabs = () => PTABS.filter(t => t[2]()), manyTabs = () => priceTabs().length > 1;
+const lifeTiles = tile => priceTabs().length ? [tile(`data-open="${priceTabs()[0][0]}"`, 'cart', '格價')] : [];
+// supermarkets, wet markets and petrol are parts of one page; changing over is not a step for the phone's back
+const priceTop = k => `${pgBar('格價')}<div class="pgs">${manyTabs() ? `<div class="lfw"><div class="ckseg lfk" role="group" aria-label="格價">${priceTabs().map(([v, l]) => `<button type="button" data-lp="${v}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>` : ''}`;
 function lifeHits(q) { // what is typed in the search box may be a thing on these two pages
-  q = q.trim(); if (!q) return ''; const out = [];
-  if (cmpOf()) { const i = q.length > 1 || /[米油奶麵]/.test(q) ? byGap().find(x => (x.n + x.g).includes(q)) : null; if (i || /超市|超級市場|格價|買餸|日用品/.test(q) || cmpOf().items.some(x => x.shops.some(y => y[0] === q))) out.push(superRow(i || byGap()[0])); }
+  q = q.trim(); if (!q) return ''; const out = [], nq = norm(q);
+  if (mktOf() && !/超市|超級市場/.test(q)) { // the page then opens on the kind that was asked for
+    const L = mktOf().items, i = q.length > 1 ? L.find(x => norm(x.n) === nq) || L.find(x => norm(x.n).includes(nq)) : null;
+    if (i || /街市|餸|菜價|菜价/.test(q)) { if (i) MKIND = i.g; out.push(marketRow(i || mktList('蔬菜')[0])); }
+  }
+  if (rateOf()) { // the money that was asked for, or renminbi
+    const c = Object.keys(FXQ).find(k => FXQ[k].test(q)); if (c || /匯率|汇率|兌換|兑换|換錢|换钱/.test(q)) out.push(`<button class="payl" type="button" data-act="rate">${ic('refresh-cw', 18, 2.2)}<span>${fxLine(c || 'CNY', FX[c || 'CNY'][1])}</span><b>匯率</b></button>`);
+  }
+  if (cmpOf()) { const i = q.length > 1 || /[米油奶麵]/.test(q) ? byGap().find(x => norm(x.n + x.g).includes(nq)) : null; if (i || /超市|超級市場|格價|買餸|日用品/.test(q) || cmpOf().items.some(x => x.shops.some(y => y[0] === q))) out.push(superRow(i || byGap()[0])); }
   if (fuelOf() && /油價|汽油|柴油|入油|加油|油站/.test(q)) out.push(fuelRow());
   return out.length ? `<div class="hcards">${out.join('')}</div>` : '';
 }
@@ -2420,19 +2446,56 @@ function superHTML() {
   const c = cmpOf(); if (!c) return '';
   const item = i => `<details class="lf" data-fold="i:${i.id}"${FOLD.has('i:' + i.id) ? ' open' : ''}><summary><span class="mh"><span class="mn">${esc(i.n)}</span><span class="md">${dealHTML(money(i.shops[0][1]) + '元')}</span></span><span class="mm"><span>${esc(i.u)}</span><span>${esc(cheapest(i))}最便宜</span><span>最多差${money(gapOf(i))}元</span></span></summary>
 <ul>${i.shops.map(([n, v, sp, up]) => `<li><span>${esc(n)}${sp ? '<i>特價</i>' : ''}</span><b>${money(v)}${up ? '起' : ''}</b></li>`).join('')}</ul></details>`;
-  const L = byGap(), pay = arrange(ALL.filter(o => o.all && o.el === 'any' && usable(o) && o.sc === 'day' && !/巴士|乘車/.test(o.n + o.b))), S2 = shopsOf();
+  const L = byGap(), S2 = shopsOf();
   const shop = x => foldHTML('s:' + x.n, `${esc(x.n)}${x.note ? `<em>${esc(x.note)}</em>` : ''}`, `<ul class="lsp">${x.items.slice(0, 8).map(y => `<li><span>${esc(y.n)}<small>${esc(y.u)}</small></span><s>${money(y.was)}</s><b>${money(y.now)}</b></li>`).join('')}</ul>`, 'big');
-  return `${priceTop('p:super')}<div class="lhead${fuelOf() ? ' vh' : ''}">${catImg('cart', 40)}<h1>超市格價</h1></div><p class="lfsay">同一件貨，哪間最便宜。點開看每間的價錢。</p>
+  return `${priceTop('p:super')}<div class="lhead${manyTabs() ? ' vh' : ''}">${catImg('cart', 40)}<h1>超市格價</h1></div><p class="lfsay">同一件貨，哪間最便宜。點開看每間的價錢。</p>
 <div class="lfl">${L.slice(0, 6).map(item).join('')}</div>${L.length > 6 ? foldHTML('p:super', `其餘 ${L.length - 6} 件`, `<div class="lfl">${L.slice(6).map(item).join('')}</div>`) : ''}
-${pay.length ? `<section class="hsec"><h2>結賬時再省</h2><div class="hcards">${pay.slice(0, 2).map(cardHTML).join('')}</div></section>` : ''}
+${payTips('結賬時再省')}
 ${S2.length ? `<section class="hsec"><h2>本月特價</h2>${S2.slice(0, 5).map(shop).join('')}${S2.length > 5 ? foldHTML('p:shops', `其餘 ${S2.length - 5} 間超市`, S2.slice(5).map(shop).join('')) : ''}</section>` : ''}
 ${srcNote(c.date, c.url, `比較的是各超市分店中的最低價，「起」表示分店價錢不同；特價為當月較優惠的部分貨品。${fmt(LIFE.read)}整理，以店內標價為準。`)}</div>`;
 }
+const payTips = h => (l => l.length ? `<section class="hsec"><h2>${h}</h2><div class="hcards">${l.slice(0, 2).map(cardHTML).join('')}</div></section>` : '')(arrange(ALL.filter(o => o.all && o.el === 'any' && usable(o) && o.sc === 'day' && !/巴士|乘車/.test(o.n + o.b))));
+/* 街市: the government's daily prices in eight wet markets. Vegetables and meat are alike everywhere, so the difference is said;
+   fish and seafood differ in size and kind, so only the lowest price is. */
+const LIKE = new Set(['蔬菜', '豬肉', '牛肉']);
+let MKIND = '蔬菜';
+const mktList = g => mktOf().items.filter(i => i.g === g).sort((a, b) => gapOf(b) / b.shops[0][1] - gapOf(a) / a.shops[0][1]);
+function marketHTML() {
+  const m = mktOf(); if (!m) return '';
+  const kinds = ['蔬菜', '豬肉', '牛肉', '魚', '海鮮'].filter(g => m.items.some(i => i.g === g)); if (!kinds.includes(MKIND)) MKIND = kinds[0];
+  const L = mktList(MKIND), n = {}; for (const i of L) for (const [s, v] of i.shops) if (v === i.shops[0][1]) n[s] = (n[s] || 0) + 1;
+  const [best, wins] = Object.entries(n).sort((a, b) => b[1] - a[1])[0], clear = wins >= 3 && wins >= L.length * .4 && Object.values(n).filter(v => v === wins).length === 1;
+  const item = i => `<details class="lf" data-fold="k:${esc(i.id)}"${FOLD.has('k:' + i.id) ? ' open' : ''}><summary><span class="mh"><span class="mn">${esc(i.n)}</span><span class="md">${dealHTML(money(i.shops[0][1]) + '元')}</span></span><span class="mm"><span>每${esc(i.u)}</span><span>${esc(cheapest(i))}最便宜</span>${LIKE.has(i.g) && gapOf(i) ? `<span>最多差${money(gapOf(i))}元</span>` : ''}</span></summary>
+<ul>${i.shops.map(([s, v]) => `<li><span>${esc(s)}</span><b>${money(v)}</b></li>`).join('')}</ul></details>`;
+  return `${priceTop('p:market')}<div class="lhead${manyTabs() ? ' vh' : ''}">${catImg('cart', 40)}<h1>街市格價</h1></div><nav class="lsub" aria-label="貨品種類"><div>${kinds.map(k => `<button type="button" data-mk="${k}" aria-pressed="${k === MKIND}">${k}</button>`).join('')}</div></nav>
+<p class="lfsay">${clear ? `這 ${L.length} 種之中，<b>${esc(mktName(best))}</b>有 ${wins} 種最便宜。` : '同一種貨，哪個街市最便宜。點開看每個街市的價錢。'}</p>
+<div class="lfl">${L.slice(0, L.length > 9 ? 7 : 9).map(item).join('')}</div>${L.length > 9 ? foldHTML('p:mk:' + MKIND, `其餘 ${L.length - 7} 種`, `<div class="lfl">${L.slice(7).map(item).join('')}</div>`) : ''}
+${payTips('檔口收銀聯碼的話')}
+<p class="note">來源：<a href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer">澳門特別行政區政府數據開放平台</a>「街市貨品價格」（市政署），${fmt(m.date)}資料。每斤是司馬斤，約 605 克。${LIKE.has(MKIND) ? '' : '魚和海鮮大小不同，價錢可以差很遠。'}以檔口為準。</p></div>`;
+}
+
+/* 匯率: what an offer abroad is worth in MOP, at UnionPay's own daily rate. Always 約, with its date and a link to the official page */
+const FX = { CNY: ['人民幣', 100], HKD: ['港元', 100], TWD: ['新台幣', 1000], JPY: ['日圓', 10000], KRW: ['韓圜', 10000], THB: ['泰銖', 1000] };
+const FXQ = { CNY: /^(人民幣|人民币|CNY|RMB)/i, HKD: /^(港幣|港币|港元|HKD)/i, TWD: /^(新?[台臺][幣币]|TWD)/i, JPY: /^(日圓|日圆|日元|JPY)/i, KRW: /^(韓圜|韩元|韓元|韓幣|KRW)/i, THB: /^(泰銖|泰铢|THB)/i };
+const inMop = (c, n) => { const v = n * rateOf().mop[c]; return v < 10 ? String(+v.toFixed(1)) : Math.round(v).toLocaleString('en'); };
+const fxLine = (c, n) => `${FX[c][0]} ${n.toLocaleString('en')} 約 MOP${inMop(c, n)}`;
+const FXRE = [['CNY', /CNY([\d,.]*\d)/g], ['HKD', /HK\$([\d,.]*\d)/g], ['TWD', /(?:新台幣|[滿減])([\d,]*\d)元/g], ['JPY', /([\d,]*\d)日圓/g], ['KRW', /([\d,]*\d)韓圜/g], ['THB', /([\d,]*\d)泰銖/g]];
+function fxHTML(o) { // under the summary of an offer abroad: its first sums in MOP
+  if (!rateOf()) return ''; const c = unitOf(o); if (!FX[c]) return '';
+  const l = [...o.b.matchAll(FXRE.find(f => f[0] === c)[1])].map(m => +m[1].replace(/,/g, '')).filter((n, i, a) => n >= 1 && a.indexOf(n) === i).slice(0, 2);
+  return l.length ? `<button class="fx" type="button" data-act="rate">${l.map((n, i) => `${i ? '' : FX[c][0] + ' '}${n.toLocaleString('en')} 約 MOP${inMop(c, n)}`).join('，')}</button>` : '';
+}
+function openRate() {
+  const r = rateOf(); if (!r) return;
+  openDlg(`<header><h2 id="dt">約等於多少澳門元</h2>${xBtn}</header><dl class="apl fxl">${Object.entries(FX).map(([c, [n, k]]) => `<dt>${n} ${k.toLocaleString('en')}</dt><dd>約 MOP${inMop(c, k)}</dd>`).join('')}</dl>
+<p class="small">按銀聯 ${fmt(r.date)}的匯率計算，實際以入賬時為準。<a href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer">查銀聯當日匯率</a></p>`);
+}
+
 let FK = 'petrol';
 function fuelHTML() {
   const f = fuelOf(); if (!f) return '';
   const L = [...f.rows].sort((a, b) => a[FK][1] - b[FK][1] || a[FK][0] - b[FK][0]);
-  return `${priceTop('p:fuel')}<div class="lhead${cmpOf() ? ' vh' : ''}">${catImg('fuel', 40)}<h1>油價</h1></div><nav class="lsub" aria-label="燃油種類"><div>${[['petrol', '汽油'], ['diesel', '柴油']].map(([k, l]) => `<button type="button" data-fk="${k}" aria-pressed="${k === FK}">${l}</button>`).join('')}</div></nav><p class="lfsay">每升約價，按優惠後最低價排列。</p>
+  return `${priceTop('p:fuel')}<div class="lhead${manyTabs() ? ' vh' : ''}">${catImg('fuel', 40)}<h1>油價</h1></div><nav class="lsub" aria-label="燃油種類"><div>${[['petrol', '汽油'], ['diesel', '柴油']].map(([k, l]) => `<button type="button" data-fk="${k}" aria-pressed="${k === FK}">${l}</button>`).join('')}</div></nav><p class="lfsay">每升約價，按優惠後最低價排列。</p>
 <div class="hcards">${L.map(x => `<div class="mc"><span class="mh"><span class="mn">${esc(x.brand)}</span><span class="md">${dealHTML(`約${x[FK][1].toFixed(1)}元`)}</span></span><span class="mm"><span>不計優惠約${x[FK][0].toFixed(1)}元</span></span></div>`).join('')}</div>
 ${srcNote(f.date, f.url, '數字按該會圖表的柱高量度，取至一位小數，所以是約數。優惠後最低價的條件各油站不同，以油站為準。')}</div>`;
 }
@@ -2502,14 +2565,15 @@ const endOf = x => x.members ? x.members.map(m => m.e).sort()[0] : x.e, leftOf =
 // the phone's own calendar does the reminding: no account, nothing leaves this browser until the visitor taps
 function remindHTML(x) {
   const o = head(x), n = leftOf(x), e = endOf(x); if (e >= '9999') return '';
-  if (n <= AHEAD) return `<p class="fvn">${soonText(n)}</p>`;
-  const day = new Date((dayN(e) - AHEAD) * 864e5).toISOString().slice(0, 10), d = day.replace(/-/g, ''), slugOf = x.members && o.gs || o.id;
-  const href = IOS ? `s/${slugOf}.ics` : 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${nameOfItem(x)}優惠${fmt(e)}結束`, dates: `${d}T100000/${d}T101500`, details: textOf(x), ctz: 'Asia/Macau' });
-  return `<p class="fvn"><span>至 ${fmt(e)}</span><a href="${esc(href)}"${IOS && !standalone ? '' : ' target="_blank" rel="noopener noreferrer"'}>${ic('clock', 14, 2.4)}加到日曆，${fmt(day)}提醒</a></p>`;
+  const one = o.s === e; // a single evening: the reminder is for the day itself
+  if (n <= (one ? 0 : AHEAD)) return `<p class="fvn">${leftText(o, n)}</p>`;
+  const day = new Date((dayN(e) - (one ? 0 : AHEAD)) * 864e5).toISOString().slice(0, 10), d = day.replace(/-/g, ''), slugOf = x.members && o.gs || o.id;
+  const href = IOS ? `s/${slugOf}.ics` : 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: one ? nameOfItem(x) : `${nameOfItem(x)}${o.t === '免費' ? '' : '優惠'}${fmt(e)}結束`, dates: `${d}T100000/${d}T101500`, details: textOf(x), ctz: 'Asia/Macau' });
+  return `<p class="fvn"><span>${one ? leftText(o, n) : `至 ${fmt(e)}`}</span><a href="${esc(href)}"${IOS && !standalone ? '' : ' target="_blank" rel="noopener noreferrer"'}>${ic('clock', 14, 2.4)}加到日曆，${fmt(day)}提醒</a></p>`;
 }
 function renderDue() { // on the home page: saved offers in their last week
   const l = Object.keys(FAV).map(itemOf).filter(x => x && leftOf(x) <= SOON).sort((a, b) => leftOf(a) - leftOf(b)), el = $('#hdue'); if (!el) return;
-  el.innerHTML = l.length ? `<button type="button" data-open="mine">${ic('bookmark', 17, 2.2)}<span><b>你收藏的 ${l.length} 項快結束</b><small>${esc(l.slice(0, 3).map(nameOfItem).join('、'))}${l.length > 3 ? '…' : ''}</small></span><em>${soonText(leftOf(l[0]))}</em>${ic('chevron-right', 16, 2.6)}</button>` : '';
+  el.innerHTML = l.length ? `<button type="button" data-open="mine">${ic('bookmark', 17, 2.2)}<span><b>你收藏的 ${l.length} 項快結束</b><small>${esc(l.slice(0, 3).map(nameOfItem).join('、'))}${l.length > 3 ? '…' : ''}</small></span><em>${leftText(head(l[0]), leftOf(l[0]))}</em>${ic('chevron-right', 16, 2.6)}</button>` : '';
 }
 function toggleFav(k, name) {
   if (FAV[k]) delete FAV[k]; else FAV[k] = { n: name, at: TODAY };
@@ -2580,7 +2644,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button[data-tab]');
   if (t && searching && t.dataset.tab !== TAB && history.state && history.state.hs && !history.state.pg) { afterPop = () => setTab(t.dataset.tab); leaveSearch(); return; }
   if (t) { closePage(false, () => { if (t.dataset.tab === TAB && TABEL[TAB]) { if (searching) leaveSearch(); else $('#' + TABEL[TAB]).scrollTo({ top: 0, behavior: REDUCED ? 'auto' : 'smooth' }); } else setTab(t.dataset.tab); }); return; }
-  const b = e.target.closest('[data-side=on],[data-jump],[data-guide],[data-expand],[data-near],[data-mb],[data-mc],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-lp],[data-ck],[data-gs],[data-cb],[data-port],[data-use],[data-urm],[data-copy]');
+  const b = e.target.closest('[data-side=on],[data-jump],[data-guide],[data-expand],[data-near],[data-mb],[data-mc],[data-word],[data-hdd],[data-hset],[data-hclear],[data-hmore],[data-open],[data-pg],[data-unfav],[data-lsub],[data-lmore],[data-lrest],[data-dmore],[data-fk],[data-mk],[data-lp],[data-ck],[data-gs],[data-cb],[data-port],[data-use],[data-urm],[data-copy]');
   if (!b) { if (dropOpen && !e.target.closest('#hbar')) { dropOpen = ''; $('#hbar').innerHTML = barHTML(); } return; }
   const d = b.dataset;
   if (d.open) { openPage(d.open); return; }
@@ -2607,6 +2671,7 @@ document.addEventListener('click', e => {
   if (d.lrest !== undefined) { Object.assign(LS[pageKey], { rest: true, n: document.querySelectorAll('#page .hcards>.mc').length + 30 }); relist(false); return; }
   if (d.lp) { try { history.replaceState({ ...(history.state || {}), pg: d.lp }, ''); } catch (er) {} openPage(d.lp, false); $(`#page [data-lp="${d.lp}"]`).focus({ preventScroll: true }); return; }
   if (d.fk) { FK = d.fk; openPage(pageKey, false); return; }
+  if (d.mk) { MKIND = d.mk; PGY[pageKey] = 0; openPage(pageKey, false); $('#page .pgs').scrollTop = 0; $(`#page [data-mk="${MKIND}"]`).focus({ preventScroll: true }); return; }
   if (d.dmore !== undefined) { DMORE = true; renderAll(); return; }
   if (d.lmore !== undefined) { LS[pageKey].n += 30; relist(false); return; }
   if (d.ck) { CK = d.ck; delete PGY[pageKey]; $('#page .pgs').scrollTop = 0; openPage(pageKey, false); $(`#page [data-ck="${CK}"]`).focus({ preventScroll: true }); return; }
