@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:upi_octopus-2027-02-14@macau-offers-map
+DTSTAMP:20270211T000000Z
+DTSTART:20270211T100000
+DTEND:20270211T101500
+SUMMARY:八達通增值優惠2月14日結束
+DESCRIPTION:iPhone錢包內的八達通，單次增值滿HK$500減HK$25
+URL:https://silangcloud-source.github.io/macau-offers-map/s/upi_octopus.h
+ tml
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:八達通增值優惠2月14日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR

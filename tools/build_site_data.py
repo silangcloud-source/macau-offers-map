@@ -31,7 +31,10 @@ RIVALS = re.compile(r'visa|master\s?card|萬事達|支付寶|alipay|微信支付
 AWAY = ['內地', '香港', '台灣', '海外']  # offers used outside Macau: listed in their own section, never on the map
 # 場景: which part of a resident's week an offer belongs to; empty = not on the home page (still found by search). 合併: offers with the same words here
 # and the same saving become one card. The rules for choosing are in README.md, 「精選」.
-SCENES = {'每天': 'day', '食飯': 'eat', '日用': 'buy', '北上外遊': 'go', '週末': 'fun', '聚餐': 'meal'}
+SCENES = {'每天': 'day', '食飯': 'eat', '日用': 'buy', '過關': 'go', '週末': 'fun', '聚餐': 'meal'}
+BANKS = ['中銀', '工銀', '大豐', '大西洋', '國際', '滙豐']  # the short names the page uses; 「限銀行」 takes them, for an offer that several banks' cards can use but not all
+# 不適用: when an offer does not run, parts joined with 、: 公眾假期 | 公眾假期及前夕 | 星期一 … 星期日 | 2027-02-05~2027-02-14 | 2026-12-31. 時段: from-to in whole hours, 21-24.
+OFF = re.compile(r'公眾假期(及前夕)?|星期[日一二三四五六]|\d{4}-\d{2}-\d{2}(~\d{4}-\d{2}-\d{2})?')
 ZONES = set(G) | {'全澳', '綫上', '待核', '筷子基·青洲·台山'} | set(AWAY)
 def is_date(v):
     try: return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}', v)) and bool(datetime.date.fromisoformat(v))
@@ -59,9 +62,23 @@ for i, d in enumerate(D, start=2):  # row 1 is the header
     if zs & set(AWAY) and zs - set(AWAY): bad.append(f'{at}: 「片區」 mixes Macau and {"/".join(AWAY)}; an offer is either in Macau or outside it')
     for u in [d.get('官方鏈接', '')] + re.split(r'[\s；;、,]+', d.get('其他官方鏈接', '')):
         if u and not u.startswith(('https://', 'http://')): bad.append(f'{at}: link "{u[:40]}" is not a web address')
+    if d.get('登記') and not d['登記'].startswith('https://'): bad.append(f'{at}: 「登記」 must be a web address (https://)')
+    for t in filter(None, d.get('不適用', '').split('、')):
+        if not OFF.fullmatch(t): bad.append(f'{at}: 「不適用」 "{t}" is not one of the forms in tools/build_site_data.py')
+    if d.get('時段') and not re.fullmatch(r'\d{1,2}-\d{1,2}', d['時段']): bad.append(f'{at}: 「時段」 must look like 21-24')
+    if set(filter(None, d.get('限銀行', '').split('、'))) - set(BANKS): bad.append(f'{at}: 「限銀行」 takes {"、".join(BANKS)}')
     key = (d.get('官方鏈接'), d.get('活動名'), d.get('地點／地址'))
     if key in seen: bad.append(f'{at}: same offer as an earlier row')
     seen.add(key)
+# 過關: shops near the three land ports that take part in an offer. 「名單核對」 is the day tools/fetch_ports.py last found the shop on the official list;
+# 「到店核實」 is only for a day someone really paid there and the saving came off.
+PORTS, PSRC = ['關閘', '青茂', '橫琴'], os.path.join(os.path.dirname(os.path.abspath(SRC)), 'ports.csv')
+PR = list(csv.DictReader(open(PSRC, encoding='utf-8-sig', newline=''))) if os.path.exists(PSRC) else []
+for i, r in enumerate(PR, start=2):
+    at = f'ports.csv row {i} ({r["商戶"]})'
+    if r['口岸'] not in PORTS: bad.append(f'{at}: 「口岸」 must be one of {PORTS}')
+    if r['優惠來源ID'] not in {d['來源ID'] for d in D}: bad.append(f'{at}: no offer {r["優惠來源ID"]}')
+    if not is_date(r['名單核對']) or r['到店核實'] and not is_date(r['到店核實']): bad.append(f'{at}: dates are YYYY-MM-DD')
 if bad:
     print(f'{len(bad)} problem(s) in {SRC}; nothing was written:'); print('\n'.join('  ' + b for b in bad)); sys.exit(1)
 os.makedirs(f'{SITE}/data', exist_ok=True)
@@ -100,7 +117,7 @@ json.dump(geo, open(f'{SITE}/data/geo.json', 'w', encoding='utf-8'), ensure_asci
 
 # ---------- offers ----------
 DFIX = {'筷子基·青洲·台山': '筷子基·青洲'}
-ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '工銀澳門': '工銀', '澳門國際銀行': '國際', '銀聯': '銀聯'}
+ORG = {'中國銀行澳門': '中銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '工銀澳門': '工銀', '澳門國際銀行': '國際', '滙豐銀行澳門分行': '滙豐', '銀聯': '銀聯'}
 RESORTS = [('上葡京', ['上葡京']), ('新濠影滙', ['新濠影滙', '新濠影匯', '影滙W', 'W酒店']), ('新濠天地', ['新濠天地', '摩珀斯', '頤居', '蘇濠']),
            ('威尼斯人', ['威尼斯人']), ('倫敦人', ['倫敦人']), ('巴黎人', ['巴黎人']), ('葡京人', ['葡京人']), ('美獅美高梅', ['美獅美高梅']),
            ('銀河', ['銀河']), ('百老匯', ['百老匯']), ('金沙度假區', ['金沙度假區'])]
@@ -203,12 +220,29 @@ def days_of(s):
     if m: return sorted(set(range(7)) - {WD[c] for c in m.group(1) if c in WD})
     if re.search(r'週末[^；]*除外', s): return [1, 2, 3, 4, 5]
     return None
+def off_of(t, wd):
+    """「不適用」 → wd (weekdays it runs on), nh (1: not on public holidays, 2: nor the day before), bo (dates it stops)"""
+    T = [x for x in t.split('、') if x]; out = {}
+    no = {WD[x[2]] for x in T if x.startswith('星期')}
+    if no or wd: out['wd'] = sorted(set(wd or range(7)) - no)
+    if '公眾假期及前夕' in T: out['nh'] = 2
+    elif '公眾假期' in T: out['nh'] = 1
+    bo = [(x.split('~') * 2)[:2] for x in T if x[:2] == '20']
+    if bo: out['bo'] = bo
+    return out
+def limits_of(t):
+    """how many times one person can use it: d a day, w a week, m a month, t in all; from 每日2次, 每週限1次, 每月最多2次, 期內4次"""
+    out = {}
+    for k, w in (('d', '每日'), ('w', '每週'), ('m', '每月'), ('t', '期內')):
+        m = re.search(w + r'(?:每人|每卡)?(?:最多|限)?\s*(\d+)\s*次', t)
+        if m: out[k] = int(m.group(1))
+    return out
 def pay_of(p):
     """Who can pay this way: boc (needs Bank of China Macau), bank (another named bank's card) or any (any UnionPay card); and a short label."""
     if '任何付款方式' in p: return 'any', '不限付款方式'
     if p.startswith('毋須付款'): return 'any', '毋須用卡'
     if '銀聯' not in p and '中銀' not in p:  # the bank's terms name its own cards, not UnionPay
-        m = re.search(r'大豐|大西洋|工銀|國際銀行', p)
+        m = re.search(r'大豐|大西洋|工銀|國際銀行|滙豐', p)
         if m: return 'bank', m.group(0) + ('信用卡' if '信用卡' in p else '卡')
     if '中銀' in p:
         return 'boc', '中銀二維碼或卡' if '二維碼' in p and '卡' in p.replace('二維碼', '') and '用銀聯二維碼' not in p else '中銀卡' if '二維碼' not in p else '中銀二維碼'
@@ -216,6 +250,8 @@ def pay_of(p):
     if re.search(r'BNU|大西洋', p): return 'bank', '大西洋銀聯卡'
     if '工銀' in p: return 'bank', '工銀銀聯卡'
     if '國際銀行' in p: return 'bank', '國際銀行銀聯卡'
+    if '滙豐' in p: return 'bank', '滙豐銀聯卡'
+    if p.startswith(('澳門發行', '境外（含澳門）')): return 'any', '澳門發行的銀聯卡'  # cards issued in the mainland are left out, and many people here hold one
     if '乘車碼' in p and '拍卡' not in p: return 'any', '銀聯乘車碼'
     return 'any', '任何銀聯卡'
 def kind_needed(p):  # c: a credit card, d: an ATM card, n: only for people who do not have one yet
@@ -280,6 +316,7 @@ for d in D:
             if cat == '其他': cat, icon = kind_of(re.sub(r'樓|閣|苑|坊|軒|宴', '', hay))
         tag, pct = tag_of(summ, str(d['活動名']))
         el, pt = pay_of(str(d['適用方式']))
+        if d.get('限銀行'): pt = d['限銀行'] + '銀聯卡'
         if '全澳' in dist and '二維碼' in str(d['適用方式']): icon = 'qr-code'
         if '綫上' in dist or '網上' in str(d['適用方式']): icon = 'globe'
         resorts = [n for n, keys in RESORTS if any(k in hay for k in keys)] if '路氹城' in dist else []
@@ -297,11 +334,13 @@ for d in D:
             'cat': cat, 'icon': icon, 'resorts': resorts, 'url': d['官方鏈接'], 'more': others,
             'pk': [] if away else [spot(b) for b in branches], 'x': away, 'g': grp,
             **({'sc': SCENES[d['場景']]} if d.get('場景') else {}), **({'mg': d['合併']} if d.get('場景') and d.get('合併') else {}),
-            **({'wd': days_of(summ)} if days_of(summ) else {}),
+            **off_of(str(d.get('不適用') or ''), days_of(summ)), **({'hr': [int(x) for x in d['時段'].split('-')]} if d.get('時段') else {}),
+            **({'lim': limits_of(summ + '；' + str(d['備註']))} if d['類別'] != '日常優惠·不限付款' and limits_of(summ + '；' + str(d['備註'])) else {}),
+            **({'rg': d['登記']} if d.get('登記') else {}), **({'bk': d['限銀行'].split('、')} if d.get('限銀行') else {}),
             't': tag, 'p': pct, 'el': el, 'pt': pt, 'sj': subject_of(name), **({'na': 1} if d['類別'] == '銀行優惠·未寫明銀聯' else {}),
             # offers for the holders of one card only (ids in data/cards.json)
             **({'cd': 'boc-sands'} if re.search(r'金沙卡|金沙旅享卡|金沙旅享信用卡', str(d['活動名']) + str(d.get('備註') or '')) else {}),
-            **({'cd': 'tfb-ctm'} if '大豐CTM' in str(d['適用方式']) else {}), **({'kd': kind_needed(str(d['適用方式']))} if el != 'any' and kind_needed(str(d['適用方式'])) else {}),
+            **({'cd': 'tfb-ctm'} if '大豐CTM' in str(d['適用方式']) else {}), **({'cd': 'icbc-chimelong'} if '工銀長隆' in str(d['適用方式']) else {}), **({'kd': kind_needed(str(d['適用方式']))} if el != 'any' and kind_needed(str(d['適用方式'])) else {}),
             # HOT: ticked in the sheet's 重點 column (big draws, cash back on withdrawals…), or 6折 and better unless capped at a few dollars
             'hot': 2 if str(d.get('重點') or '').strip() in ('是', 'Y', 'y', '1') else 1 if (pct or 0) >= 40 and not re.search(r'最多減(?:MOP|HK\$|HKD|CNY|RMB)?\s*1?\d(?![\d,])', summ) else 0,
         })
@@ -358,6 +397,11 @@ for (mg, t), g in MG.items():
     code = f'g-{zlib.crc32(f"{mg}|{t}".encode()):08x}'; names = list(dict.fromkeys(short(r['n']) for r in g))
     for r in g: r['gs'] = code
     share(code, '、'.join(names) if len(names) <= 4 else f'{"、".join(names[:2])}等 {len(names)} 間' if g[0]['x'] else mg, min(g, key=lambda r: r['e']), f'o={g[0]["id"]}&g=1')
+# 過關前，看一眼: the crossing list has a page of its own to share, and a reminder every Friday at six
+made['port.html'] = page('port', '過關前，看一眼', '去珠海之前，先看口岸附近哪些店用銀聯卡有減。每週更新，非官方整理，以官方條款為準。', 'go=port')
+made['friday.ics'] = '\r\n'.join(map(fold, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//macau-offers-map//ZH', 'BEGIN:VEVENT', 'UID:friday@macau-offers-map', 'DTSTAMP:20270101T000000Z',
+    'DTSTART:20270101T180000', 'DTEND:20270101T181500', 'RRULE:FREQ=WEEKLY;BYDAY=FR', 'SUMMARY:過關前，看一眼', 'DESCRIPTION:週末去珠海之前，看看口岸附近哪些店用銀聯卡有減。',
+    f'URL:{BASE}s/port.html', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:過關前，看一眼', 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'])) + '\r\n'
 for f in os.listdir(OUT_S):
     if f not in made and re.fullmatch(r'[A-Za-z0-9_-]+\.(html|ics)', f): os.remove(f'{OUT_S}/{f}')
 for f, t in made.items(): open(f'{OUT_S}/{f}', 'w', encoding='utf-8', newline='').write(t)
@@ -379,7 +423,7 @@ for r in rows:
 print('listed for the first time', len(fresh), '| news today', sum('nw' in r and 0 <= (datetime.date.today() - day(r['nw'])).days < 14 for r in rows))
 
 # ---------- 信用卡: every UnionPay card in source/unionpay_cards.csv; those introduced in data/cards.json keep their facts there ----------
-SHORT = {'中國銀行澳門': '中銀', '工銀澳門': '工銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '澳門國際銀行': '國際'}
+SHORT = {'中國銀行澳門': '中銀', '工銀澳門': '工銀', '大豐銀行': '大豐', '大西洋銀行': '大西洋', '澳門國際銀行': '國際', '滙豐銀行澳門分行': '滙豐'}
 bare = lambda s: re.sub(r'（[^）]*）|信用卡|卡$', '', s)
 told = json.load(open(f'{SITE}/data/cards.json', encoding='utf-8'))['cards']
 CL, found = [], set()
@@ -395,13 +439,18 @@ for g in json.load(open(f'{SITE}/data/cards.json', encoding='utf-8')).get('scene
     if lost or over: print('guide', g['l'], '| not on the site:', lost, '| ended:', over)
 print('cards', len(CL), 'with details', len(found), '| details with no row in the list:', [c['id'] for c in told if c['id'] not in found])
 
-json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS]}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+ports = [{'p': r['口岸'], 'n': r['商戶'], 'o': r['優惠來源ID'], 'b': r['分店'], 'w': r['位置'], 'a': r['地址（簡體，供複製）'], 'c': r['名單核對'], **({'v': r['到店核實']} if r['到店核實'] else {})} for r in PR]
+hol = [l.split()[0] for l in open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'holidays.txt'), encoding='utf-8') if re.match(r'\d{4}-\d{2}-\d{2}', l)]
+if hol and max(hol) < (datetime.date.today() + datetime.timedelta(60)).isoformat(): print('!! source/holidays.txt ends soon: add next year\'s public holidays')
+live = {r['id'] for r in rows if (r['s'] or '') <= datetime.date.today().isoformat() <= r['e']}
+print('port shops', len(ports), collections.Counter(x['p'] for x in ports), '| of offers running today', sum(x['o'] in live for x in ports))
+json.dump({'updated': updated, 'offers': rows, 'places': [spot_out(x) for x in SPOTS], 'ports': ports, 'hol': hol}, open(f'{SITE}/data/offers.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # ---------- icons (Lucide, ISC) ----------
 NEED = ['search', 'sliders-horizontal', 'navigation', 'info', 'chevron-left', 'chevron-right', 'x', 'clock', 'map-pin', 'arrow-up-right',
         'utensils', 'shopping-bag', 'ticket', 'bus-front', 'bed-double', 'sparkles', 'gem', 'qr-code', 'globe', 'credit-card', 'landmark',
         'hotel', 'wifi-off', 'search-x', 'locate-off', 'calendar-x', 'plane', 'banknote', 'graduation-cap', 'receipt', 'fuel', 'navigation-2', 'share',
-        'house', 'map', 'list', 'user', 'bookmark', 'ellipsis', 'check', 'chevron-down']  # every name needs a file in tools/lucide
+        'house', 'map', 'list', 'user', 'bookmark', 'ellipsis', 'check', 'chevron-down', 'copy', 'calendar-plus']  # every name needs a file in tools/lucide
 def inner(n):
     s = open(f'{HERE}/lucide/{n}.svg', encoding='utf-8').read()
     return s[s.index('>', s.index('<svg')) + 1: s.rindex('</svg>')].strip()

@@ -6,13 +6,13 @@ UID:g-b477de20-2026-12-31@macau-offers-map
 DTSTAMP:20261228T000000Z
 DTSTART:20261228T100000
 DTEND:20261228T101500
-SUMMARY:好利來、Shake Shack、大潤發優惠12月31日結束
+SUMMARY:好利來、大潤發優惠12月31日結束
 DESCRIPTION:內地烘焙門店單筆滿CNY200減CNY30
 URL:https://silangcloud-source.github.io/macau-offers-map/s/g-b477de20.ht
  ml
 BEGIN:VALARM
 ACTION:DISPLAY
-DESCRIPTION:好利來、Shake Shack、大潤發優惠12月31日結束
+DESCRIPTION:好利來、大潤發優惠12月31日結束
 TRIGGER:PT0S
 END:VALARM
 END:VEVENT

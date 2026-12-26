@@ -1,0 +1,20 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//macau-offers-map//ZH
+BEGIN:VEVENT
+UID:icbc_chimelong-2027-12-31@macau-offers-map
+DTSTAMP:20271228T000000Z
+DTSTART:20271228T100000
+DTEND:20271228T101500
+SUMMARY:工銀長隆卡（黑夜版）簽賬優惠12月31日結束
+DESCRIPTION:在澳門簽賬每累積滿MOP500回贈MOP50，每卡上限MO
+ P500
+URL:https://silangcloud-source.github.io/macau-offers-map/s/icbc_chimelon
+ g.html
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:工銀長隆卡（黑夜版）簽賬優惠12月31日結束
+TRIGGER:PT0S
+END:VALARM
+END:VEVENT
+END:VCALENDAR
